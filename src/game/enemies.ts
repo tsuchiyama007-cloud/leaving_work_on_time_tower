@@ -1,0 +1,178 @@
+import type { EnemyData } from '../data/types';
+import { WORLD_WIDTH } from './config';
+import type { EnemyShots } from './enemyShots';
+
+export interface Enemy {
+  data: EnemyData;
+  x: number;
+  y: number;
+  /** 直前のステップの速度（表示・予測用）。 */
+  vx: number;
+  vy: number;
+  /** dasher の突進速度。 */
+  dashVx: number;
+  hp: number;
+  alive: boolean;
+  /** 横移動の目標。 */
+  targetX: number;
+  /** 行動（進路ふさぎ・射撃・ビーム）までの時間。 */
+  timer: number;
+  /** 予告の残り（dasher：突進前）。予告中は当たり判定がない。 */
+  warn: number;
+  /** chaser：enter（登場）→ stay（追跡）→ leave（退場）。 */
+  phase: 'enter' | 'stay' | 'leave';
+  stayLeft: number;
+  /** 被弾したときの点滅用（秒）。 */
+  hitFlash: number;
+  age: number;
+}
+
+export interface EnemyContext {
+  scrollSpeed: number;
+  playerX: number;
+  playerY: number;
+  shots: EnemyShots;
+  /** 鬼上司が留まる高さ。 */
+  hoverY: number;
+}
+
+export function createEnemy(): Enemy {
+  return {
+    data: undefined as unknown as EnemyData,
+    x: 0,
+    y: 0,
+    vx: 0,
+    vy: 0,
+    dashVx: 0,
+    hp: 0,
+    alive: false,
+    targetX: 0,
+    timer: 0,
+    warn: 0,
+    phase: 'enter',
+    stayLeft: 0,
+    hitFlash: 0,
+    age: 0,
+  };
+}
+
+export function initEnemy(e: Enemy, data: EnemyData, x: number, y: number, vx = 0): void {
+  e.data = data;
+  e.x = x;
+  e.y = y;
+  e.vx = 0;
+  e.vy = 0;
+  e.dashVx = vx;
+  e.hp = data.hp;
+  e.alive = true;
+  e.targetX = x;
+  e.timer = data.behavior === 'chaser' ? 1.2 : data.interval * 0.5;
+  e.warn = data.behavior === 'dasher' ? data.warnTime : 0;
+  e.phase = 'enter';
+  e.stayLeft = data.stayTime;
+  e.hitFlash = 0;
+  e.age = 0;
+}
+
+/** 当たり判定があるか（予告中・退場中は無効）。 */
+export function enemyIsSolid(e: Enemy): boolean {
+  return e.alive && e.warn <= 0 && e.phase !== 'leave';
+}
+
+/** 敵の基本挙動（EnemyController）。 */
+export function updateEnemy(e: Enemy, dt: number, ctx: EnemyContext): void {
+  const d = e.data;
+  e.hitFlash = Math.max(0, e.hitFlash - dt);
+  e.age += dt;
+  const x0 = e.x;
+  const y0 = e.y;
+
+  switch (d.behavior) {
+    case 'blocker': {
+      e.y += (ctx.scrollSpeed + d.extraFallSpeed) * dt;
+      // 一定間隔で、プレイヤーの進路をふさぐ方向へ横に詰める（最大 70 単位ずつ）。
+      // プレイヤーに近づいたら向きを変えない（直前で詰めてくる理不尽を防ぐ）
+      e.timer -= dt;
+      if (e.timer <= 0 && e.y < ctx.playerY - 170) {
+        e.timer = d.interval;
+        const diff = Math.max(-70, Math.min(70, ctx.playerX - e.x));
+        e.targetX = clampX(e.x + diff, d.size.w / 2);
+      }
+      moveToward(e, d.sideSpeed * dt);
+      break;
+    }
+    case 'chaser': {
+      if (e.phase === 'enter') {
+        e.y += (ctx.scrollSpeed + d.extraFallSpeed) * dt;
+        if (e.y >= ctx.hoverY) {
+          e.y = ctx.hoverY;
+          e.phase = 'stay';
+        }
+      } else if (e.phase === 'stay') {
+        e.targetX = clampX(ctx.playerX, d.size.w / 2);
+        moveToward(e, d.sideSpeed * dt);
+        e.timer -= dt;
+        if (e.timer <= 0) {
+          e.timer = d.interval;
+          // 説教ビーム：予告してから、上司の真下に縦一直線
+          ctx.shots.spawnBeam(e.x, e.y + d.size.h / 2, 30, d.warnTime, 0.5);
+        }
+        e.stayLeft -= dt;
+        if (e.stayLeft <= 0) e.phase = 'leave';
+      } else {
+        e.y -= 220 * dt;
+        if (e.y < -d.size.h) e.alive = false;
+      }
+      break;
+    }
+    case 'dasher': {
+      e.y += ctx.scrollSpeed * dt;
+      if (e.warn > 0) {
+        e.warn = Math.max(0, e.warn - dt);
+      } else {
+        e.x += e.dashVx * dt;
+        const half = d.size.w / 2;
+        if ((e.dashVx > 0 && e.x - half > WORLD_WIDTH + 10) || (e.dashVx < 0 && e.x + half < -10)) e.alive = false;
+      }
+      break;
+    }
+    case 'turret': {
+      e.y += (ctx.scrollSpeed + d.extraFallSpeed) * dt;
+      e.timer -= dt;
+      // 近すぎる距離からは撃たない（反応できない弾を防ぐ）
+      if (e.timer <= 0 && e.y > 30 && e.y < ctx.playerY - 190) {
+        e.timer = d.interval;
+        const vy = 190;
+        const t = (ctx.playerY - e.y) / vy;
+        const vx = Math.max(-80, Math.min(80, (ctx.playerX - e.x) / t));
+        ctx.shots.spawnPaper(e.x, e.y + d.size.h / 2, vx, vy);
+      }
+      break;
+    }
+  }
+  if (dt > 0) {
+    e.vx = (e.x - x0) / dt;
+    e.vy = (e.y - y0) / dt;
+  }
+}
+
+/** ダメージを与え、倒したら true。 */
+export function damageEnemy(e: Enemy, amount: number): boolean {
+  if (!enemyIsSolid(e)) return false;
+  e.hp -= amount;
+  e.hitFlash = 0.12;
+  if (e.hp <= 0) {
+    e.alive = false;
+    return true;
+  }
+  return false;
+}
+
+function moveToward(e: Enemy, step: number): void {
+  const dx = e.targetX - e.x;
+  e.x += Math.abs(dx) <= step ? dx : Math.sign(dx) * step;
+}
+
+function clampX(x: number, half: number): number {
+  return Math.max(half, Math.min(WORLD_WIDTH - half, x));
+}
