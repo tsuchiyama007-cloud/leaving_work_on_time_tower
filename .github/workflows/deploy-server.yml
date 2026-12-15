@@ -1,0 +1,94 @@
+# ランキングサーバー（Cloudflare Workers + D1）を公開する。
+# main に push したとき（server/ か src/ が変わったとき）と、手動実行で動く。
+# Secrets（CLOUDFLARE_API_TOKEN / CLOUDFLARE_ACCOUNT_ID）と Variables（D1_DATABASE_ID）がないときは何もしない。
+#
+# 公開先：https://teiji-tower-api.<あなたの workers.dev サブドメイン>.workers.dev
+#   → この URL を Variables に「API_URL」として登録すると、PWA・Android・iPhone 版がランキングにつながる。
+name: Deploy server
+
+on:
+  push:
+    branches: [main]
+    paths: ['server/**', 'src/**', '.github/workflows/deploy-server.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-server
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      D1_DATABASE_ID: ${{ vars.D1_DATABASE_ID }}
+      IP_SALT: ${{ secrets.IP_SALT }}
+      WRANGLER_SEND_METRICS: 'false'
+    steps:
+      - name: Check configuration
+        id: cfg
+        run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ] || [ -z "$CLOUDFLARE_ACCOUNT_ID" ] || [ -z "$D1_DATABASE_ID" ]; then
+            echo "ランキングサーバーの設定（Secrets / Variables）がまだないため、公開をスキップします。"
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/checkout@v4
+        if: steps.cfg.outputs.ready == 'true'
+
+      - uses: actions/setup-node@v4
+        if: steps.cfg.outputs.ready == 'true'
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            server/package-lock.json
+
+      # サーバーの検証コードはゲーム本体と共通なので、本体のテストも通してから公開する
+      - name: Test
+        if: steps.cfg.outputs.ready == 'true'
+        run: |
+          npm ci
+          npm run typecheck
+          npm test
+
+      - name: Install server dependencies
+        if: steps.cfg.outputs.ready == 'true'
+        working-directory: server
+        run: |
+          npm ci
+          npm run typecheck
+
+      - name: Set database ID
+        if: steps.cfg.outputs.ready == 'true'
+        working-directory: server
+        run: sed -i "s/00000000-0000-0000-0000-000000000000/${D1_DATABASE_ID}/" wrangler.toml
+
+      - name: Apply database migrations
+        if: steps.cfg.outputs.ready == 'true'
+        working-directory: server
+        run: npx wrangler d1 migrations apply teiji-tower --remote
+
+      - name: Deploy
+        if: steps.cfg.outputs.ready == 'true'
+        working-directory: server
+        run: |
+          set -o pipefail
+          npx wrangler deploy 2>&1 | tee deploy.log
+          if [ -n "$IP_SALT" ]; then echo "$IP_SALT" | npx wrangler secret put IP_SALT; fi
+          URL=$(grep -oE 'https://[a-zA-Z0-9.-]+\.workers\.dev' deploy.log | head -1)
+          {
+            echo "## ランキングサーバーを公開しました"
+            echo ""
+            echo "URL：${URL:-（ログを確認してください）}"
+            echo ""
+            echo "まだなら、この URL を Variables に **API_URL** として登録し、PWA・Android・iPhone のビルドをやり直してください。"
+          } >> "$GITHUB_STEP_SUMMARY"

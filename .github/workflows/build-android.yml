@@ -28,6 +28,8 @@ jobs:
     timeout-minutes: 60
     env:
       KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+      # ランキングサーバーの URL（Variables「API_URL」。未登録ならオンライン機能なしでビルド）
+      EXPO_PUBLIC_API_URL: ${{ vars.API_URL }}
     steps:
       - uses: actions/checkout@v4
 

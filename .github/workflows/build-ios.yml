@@ -33,6 +33,8 @@ jobs:
       CERT_BASE64: ${{ secrets.IOS_CERTIFICATE_P12_BASE64 }}
       PROFILE_BASE64: ${{ secrets.IOS_PROVISIONING_PROFILE_BASE64 }}
       ASC_KEY_BASE64: ${{ secrets.APPSTORE_API_KEY_P8_BASE64 }}
+      # ランキングサーバーの URL（Variables「API_URL」。未登録ならオンライン機能なしでビルド）
+      EXPO_PUBLIC_API_URL: ${{ vars.API_URL }}
     steps:
       - uses: actions/checkout@v4
 
