@@ -146,8 +146,15 @@ SPEC_NOTES.md             仕様との違い・仮決めの記録
 
 1. **Cloudflare のアカウント**を作り、ダッシュボードで **Workers & Pages** を一度開きます（初回は workers.dev のサブドメイン名を決める画面が出ます）。
    ダッシュボードの右側などに表示される **Account ID** を控えます。
-2. **API トークン**を作ります：My Profile → API Tokens → Create Token →「Edit Cloudflare Workers」のテンプレートを選び、
-   権限に **Account → D1 → Edit** を追加して作成します。表示されたトークンを控えます（再表示できません）。
+2. **API トークン**を作ります：My Profile → API Tokens → Create Token →「Edit Cloudflare Workers」の **Use template**。
+   テンプレートには **D1 の権限が入っていない**ので、Permissions の **+ Add more** で次の行を追加します。
+
+   | 1つ目 | 2つ目 | 3つ目 |
+   |---|---|---|
+   | Account | D1 | Edit |
+
+   Account Resources は自分のアカウント（Include → …'s Account）にして作成し、表示されたトークンを控えます（再表示できません）。
+   作成済みのトークンに足りない場合は、一覧の「…」→ Edit で権限を追加して保存すれば、トークンの値はそのままで使えます。
 3. GitHub の **Settings → Secrets and variables → Actions** で、次を登録します。
 
    | 種類 | 名前 | 中身 |
