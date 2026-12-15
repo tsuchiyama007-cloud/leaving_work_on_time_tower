@@ -48,6 +48,15 @@ export function generateStageDetailed(
   return { plan: fallbackPlan(seedData, MAX_ATTEMPTS), lastIssues };
 }
 
+/**
+ * 指定した試行回数目のステージだけを作る（検証の繰り返しをしない）。
+ * サーバーでの記録検証用：クライアントが申告した試行回数のステージを1回で作り、それが検証に通るかを確かめる。
+ */
+export function buildPlanForAttempt(seedData: StageSeedData, attempts: number): StagePlan {
+  const a = Math.max(1, Math.min(MAX_ATTEMPTS, Math.floor(attempts)));
+  return buildPlan(new Rng(deriveSeed(seedData.seed, a - 1)), seedData, a);
+}
+
 /** シードと試行回数から、作り直し用のシードを作る。 */
 export function deriveSeed(seed: number, attempt: number): number {
   let h = (seed ^ Math.imul(attempt + 1, 0x9e3779b1)) >>> 0;

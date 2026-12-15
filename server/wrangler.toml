@@ -1,0 +1,16 @@
+# 定時退社タワーのランキングサーバー（Cloudflare Workers + D1）
+# database_id は GitHub Actions がリポジトリの Variables「D1_DATABASE_ID」で置き換える（README の手順を参照）。
+# ローカル実行（npm run dev）では、この値のままで動く。
+name = "teiji-tower-api"
+main = "src/index.ts"
+compatibility_date = "2026-11-01"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "teiji-tower"
+database_id = "00000000-0000-0000-0000-000000000000"
+migrations_dir = "migrations"
+
+[vars]
+# ブラウザから呼べる配信元。"*" はどこからでも（Cookie は使わないので問題ない）
+ALLOWED_ORIGIN = "*"

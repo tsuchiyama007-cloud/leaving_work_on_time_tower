@@ -29,6 +29,20 @@ fs.writeFileSync(
   swPath,
   fs.readFileSync(swPath, 'utf8').replace("const CACHE = 'teiji-tower-dev';", `const CACHE = 'teiji-tower-${buildId}';`),
 );
+// プライバシーポリシーの Web ページ（ストアに登録する URL：https://<ユーザー名>.github.io/<リポジトリ名>/privacy.html）
+const policy = require('../src/data/privacy-policy.json');
+const esc = (t) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+const sections = policy.sections
+  .map((sec) => `<h2>${esc(sec.heading)}</h2>\n<p>${esc(sec.body).replace(/\n/g, '<br>')}</p>`)
+  .join('\n');
+fs.writeFileSync(
+  path.join(dist, 'privacy.html'),
+  `<!doctype html><html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>${esc(policy.title)}</title>
+<style>body{font-family:system-ui,-apple-system,"Hiragino Sans","Noto Sans JP",sans-serif;max-width:720px;margin:0 auto;padding:24px 16px 64px;line-height:1.8;color:#1f2937}h1{font-size:1.4rem}h2{font-size:1.05rem;margin-top:1.6em}.updated{color:#6b7280}</style>
+</head><body><h1>${esc(policy.title)}</h1><p class="updated">最終更新日：${esc(policy.updated)}</p>\n${sections}\n</body></html>\n`,
+);
+
 // GitHub Pages で「_」から始まるフォルダ（_expo）を配信させるため
 fs.writeFileSync(path.join(dist, '.nojekyll'), '');
 console.log(`PWA を dist/ に書き出しました（キャッシュ: teiji-tower-${buildId}）`);

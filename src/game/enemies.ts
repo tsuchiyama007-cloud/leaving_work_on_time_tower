@@ -24,6 +24,8 @@ export interface Enemy {
   stayLeft: number;
   /** 被弾したときの点滅用（秒）。 */
   hitFlash: number;
+  /** 根回しで止まっている残り時間（秒）。止まっている間は動かず、攻撃もしない。 */
+  stun: number;
   age: number;
 }
 
@@ -52,6 +54,7 @@ export function createEnemy(): Enemy {
     phase: 'enter',
     stayLeft: 0,
     hitFlash: 0,
+    stun: 0,
     age: 0,
   };
 }
@@ -71,6 +74,7 @@ export function initEnemy(e: Enemy, data: EnemyData, x: number, y: number, vx = 
   e.phase = 'enter';
   e.stayLeft = data.stayTime;
   e.hitFlash = 0;
+  e.stun = 0;
   e.age = 0;
 }
 
@@ -84,6 +88,12 @@ export function updateEnemy(e: Enemy, dt: number, ctx: EnemyContext): void {
   const d = e.data;
   e.hitFlash = Math.max(0, e.hitFlash - dt);
   e.age += dt;
+  if (e.stun > 0) {
+    e.stun = Math.max(0, e.stun - dt);
+    e.vx = 0;
+    e.vy = 0;
+    return;
+  }
   const x0 = e.x;
   const y0 = e.y;
 

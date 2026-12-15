@@ -8,9 +8,11 @@ interface Props {
   disabled?: boolean;
   style?: ViewStyle;
   testID?: string;
+  /** 小さい画面用（文字を小さくする）。 */
+  compact?: boolean;
 }
 
-export function BigButton({ label, onPress, variant = 'primary', disabled, style, testID }: Props) {
+export function BigButton({ label, onPress, variant = 'primary', disabled, style, testID, compact }: Props) {
   const primary = variant === 'primary';
   return (
     <Pressable
@@ -27,7 +29,11 @@ export function BigButton({ label, onPress, variant = 'primary', disabled, style
         style,
       ]}
     >
-      <Text style={[styles.label, primary ? styles.labelPrimary : styles.labelSecondary, primary && styles.big]}>
+      <Text
+        numberOfLines={1}
+        adjustsFontSizeToFit
+        style={[styles.label, primary ? styles.labelPrimary : styles.labelSecondary, primary && styles.big, compact && (primary ? styles.bigCompact : styles.small)]}
+      >
         {label}
       </Text>
     </Pressable>
@@ -61,4 +67,6 @@ const styles = StyleSheet.create({
   labelPrimary: { color: '#ffffff' },
   labelSecondary: { color: THEME.text, fontSize: 16 },
   big: { fontSize: 22 },
+  bigCompact: { fontSize: 19 },
+  small: { fontSize: 14 },
 });

@@ -1,7 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { AppState, Platform, Pressable, StyleSheet, Text, View, type LayoutChangeEvent } from 'react-native';
+import { AppState, BackHandler, Platform, Pressable, StyleSheet, Text, View, type LayoutChangeEvent } from 'react-native';
+import { vibrateForEvents } from '../audio/haptics';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { playForEvents, isSoundEnabled, setSoundEnabled } from '../audio/sound';
+import { playForEvents, isSoundEnabled } from '../audio/sound';
+import { CHARACTERS } from '../data/characters';
+import { skinById, defaultSkinFor } from '../data/skins';
 import { FIXED_DT, WORLD_WIDTH, worldHeightFor } from '../game/config';
 import type { RunResult } from '../game/result';
 import { formatTime } from '../game/result';
@@ -10,7 +13,7 @@ import { GameWorld } from '../game/world';
 import type { StageSeedData } from '../stage/types';
 import { InputLayer } from '../input/InputLayer';
 import { TouchInput } from '../input/TouchInput';
-import { drawWorld } from '../render/draw';
+import { drawWorld, type PlayerLook } from '../render/draw';
 import { Effects } from '../render/effects';
 import { GameView, type GameViewHandle } from '../render/GameView';
 import { BigButton } from '../ui/BigButton';
@@ -19,6 +22,13 @@ import { THEME } from '../ui/theme';
 interface Props {
   /** このプレイのシードとゴール。 */
   seedData: StageSeedData;
+  characterId: string;
+  skinId: string;
+  /** 左右操作の感度（設定）。 */
+  sensitivity: number;
+  /** フレームレートを表示する（設定）。 */
+  showFps: boolean;
+  onToggleSound: () => void;
   /** 初回プレイだけ操作ヒントを長めに出す。 */
   showHint: boolean;
   onFinish: (result: RunResult) => void;
@@ -55,17 +65,31 @@ const ATTACK_HIT_RADIUS = 64;
 const ABILITY_RADIUS = 32;
 const ABILITY_HIT_RADIUS = 44;
 
-export function GameScreen({ seedData, showHint, onFinish, onRetry, onHome }: Props) {
+/** 特殊能力ボタンの表示名。 */
+const ABILITY_LABEL: Record<string, string> = {
+  paidLeave: '有給\n休暇',
+  paperSort: '書類\n整理',
+  nemawashi: '根回し',
+  dash: '退社\nダッシュ',
+};
+
+export function GameScreen({ seedData, characterId, skinId, sensitivity, showFps, onToggleSound, showHint, onFinish, onRetry, onHome }: Props) {
   const insets = useSafeAreaInsets();
   const [size, setSize] = useState<{ w: number; h: number } | null>(null);
   const [hud, setHud] = useState<Hud | null>(null);
   const [firing, setFiring] = useState(false);
   const [sound, setSound] = useState(isSoundEnabled());
+  const [fps, setFps] = useState<string>('');
   const worldRef = useRef<GameWorld | null>(null);
   const viewRef = useRef<GameViewHandle>(null);
   const input = useMemo(() => new TouchInput(), []);
   const fx = useMemo(() => new Effects(), []);
   const finishedRef = useRef(false);
+  const look = useMemo<PlayerLook>(() => {
+    const skin = skinById(skinId) ?? defaultSkinFor(characterId);
+    return { characterId, ...skin.colors };
+  }, [characterId, skinId]);
+  const abilityId = CHARACTERS[characterId]?.abilityId ?? 'paidLeave';
 
   const onLayout = (e: LayoutChangeEvent) => {
     const { width, height } = e.nativeEvent.layout;
@@ -74,7 +98,7 @@ export function GameScreen({ seedData, showHint, onFinish, onRetry, onHome }: Pr
 
   // ワールドは最初のレイアウトで1回だけ作る（再挑戦は画面ごと作り直す）
   if (size && !worldRef.current) {
-    worldRef.current = new GameWorld({ viewWidth: size.w, viewHeight: size.h, seedData });
+    worldRef.current = new GameWorld({ viewWidth: size.w, viewHeight: size.h, seedData, characterId });
   }
   const world = worldRef.current;
 
@@ -97,6 +121,10 @@ export function GameScreen({ seedData, showHint, onFinish, onRetry, onHome }: Pr
     () => ({ cx: attackCenter.cx - 98, cy: attackCenter.cy + 22 }),
     [attackCenter],
   );
+
+  useEffect(() => {
+    input.sensitivity = sensitivity;
+  }, [input, sensitivity]);
 
   useEffect(() => {
     if (!layout) return;
@@ -133,6 +161,18 @@ export function GameScreen({ seedData, showHint, onFinish, onRetry, onHome }: Pr
     return () => sub.remove();
   }, [pause]);
 
+  // Android の戻るボタン：プレイ中は一時停止／一時停止中は再開（アプリを終了しない）
+  useEffect(() => {
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      const w = worldRef.current;
+      if (!w || w.fsm.isEnded) return true;
+      if (w.state === 'Paused') resume();
+      else pause();
+      return true;
+    });
+    return () => sub.remove();
+  }, [pause, resume]);
+
   // ブラウザ：Esc / P で一時停止・再開
   useEffect(() => {
     if (Platform.OS !== 'web') return;
@@ -157,11 +197,27 @@ export function GameScreen({ seedData, showHint, onFinish, onRetry, onHome }: Pr
     let hudTimer = 0;
     let endTimer = 0;
     let lastHudKey = '';
+    let fpsFrames = 0;
+    let fpsTime = 0;
+    let worst = 0;
 
     const frame = (now: number) => {
       raf = requestAnimationFrame(frame);
-      const dt = last < 0 ? 0 : Math.min(0.1, (now - last) / 1000);
+      const rawDt = last < 0 ? 0 : (now - last) / 1000;
+      const dt = Math.min(0.1, rawDt);
       last = now;
+      if (showFps) {
+        // 実機での確認用：1秒ごとに平均フレームレートと、いちばん長かったフレームの時間を表示
+        fpsFrames++;
+        fpsTime += rawDt;
+        worst = Math.max(worst, rawDt);
+        if (fpsTime >= 1) {
+          setFps(`${Math.round(fpsFrames / fpsTime)} fps / 最長 ${Math.round(worst * 1000)} ms`);
+          fpsFrames = 0;
+          fpsTime = 0;
+          worst = 0;
+        }
+      }
       const paused = world.state === 'Paused';
 
       if (!paused) {
@@ -171,6 +227,7 @@ export function GameScreen({ seedData, showHint, onFinish, onRetry, onHome }: Pr
           world.step(FIXED_DT, input.consume());
           fx.handle(world.events);
           playForEvents(world.events);
+          vibrateForEvents(world.events);
           acc -= FIXED_DT;
           steps++;
         }
@@ -179,7 +236,7 @@ export function GameScreen({ seedData, showHint, onFinish, onRetry, onHome }: Pr
         clock += dt;
       }
 
-      viewRef.current?.render((p) => drawWorld(p, world, fx, clock));
+      viewRef.current?.render((p) => drawWorld(p, world, fx, clock, look));
 
       // HUD は 10 回/秒だけ更新する（React の再描画を減らす）
       hudTimer -= dt;
@@ -224,7 +281,7 @@ export function GameScreen({ seedData, showHint, onFinish, onRetry, onHome }: Pr
     };
     raf = requestAnimationFrame(frame);
     return () => cancelAnimationFrame(raf);
-  }, [world, layout, input, fx, onFinish, showHint]);
+  }, [world, layout, input, fx, onFinish, showHint, look, showFps]);
 
   const paused = hud?.state === 'Paused';
   const ended = hud?.state === 'Cleared' || hud?.state === 'GameOver';
@@ -294,6 +351,12 @@ export function GameScreen({ seedData, showHint, onFinish, onRetry, onHome }: Pr
             </View>
           </View>
 
+          {showFps && fps !== '' && (
+            <Text pointerEvents="none" style={[styles.fps, { marginLeft: insets.left + 12 }]} testID="hud-fps">
+              {fps}
+            </Text>
+          )}
+
           {hud.bossHp !== null && (
             <View pointerEvents="none" style={[styles.bossBar, { marginLeft: insets.left + 12, marginRight: insets.right + 12 }]} testID="hud-boss">
               <Text style={styles.bossLabel}>巨大社長</Text>
@@ -326,8 +389,8 @@ export function GameScreen({ seedData, showHint, onFinish, onRetry, onHome }: Pr
 
           {hud.hint && hud.state !== 'Paused' && (
             <View pointerEvents="none" style={[styles.hint, { bottom: Math.max(insets.bottom, 12) + 150 }]}>
-              <Text style={styles.hintText}>ドラッグで移動　／　右下：書類投げ（長押し）・有給休暇</Text>
-              {Platform.OS === 'web' && <Text style={styles.hintSub}>キーボード：← → 移動　Space 攻撃　Shift 有給　Esc 一時停止</Text>}
+              <Text style={styles.hintText}>ドラッグで移動　／　右下：書類投げ（長押し）・特殊能力</Text>
+              {Platform.OS === 'web' && <Text style={styles.hintSub}>キーボード：← → 移動　Space 攻撃　Shift 特殊能力　Esc 一時停止</Text>}
             </View>
           )}
         </View>
@@ -362,9 +425,9 @@ export function GameScreen({ seedData, showHint, onFinish, onRetry, onHome }: Pr
           ]}
         >
           {hud.abilityActive ? (
-            <Text style={styles.abilityLabel}>休暇中</Text>
+            <Text style={styles.abilityLabel}>発動中</Text>
           ) : hud.abilityReady ? (
-            <Text style={styles.abilityLabel}>有給{'\n'}休暇</Text>
+            <Text style={styles.abilityLabel}>{ABILITY_LABEL[abilityId]}</Text>
           ) : (
             <>
               <Text style={styles.abilityCooldown}>{hud.abilityCooldown}</Text>
@@ -385,7 +448,7 @@ export function GameScreen({ seedData, showHint, onFinish, onRetry, onHome }: Pr
               label={sound ? 'サウンド：オン' : 'サウンド：オフ'}
               variant="secondary"
               onPress={() => {
-                setSoundEnabled(!sound);
+                onToggleSound();
                 setSound(!sound);
               }}
             />
@@ -432,6 +495,7 @@ const styles = StyleSheet.create({
     gap: 5,
   },
   pauseBar: { width: 5, height: 16, borderRadius: 2, backgroundColor: '#fff' },
+  fps: { color: '#a3e635', fontSize: 11, fontWeight: '800', marginTop: 4, fontVariant: ['tabular-nums'] },
   subRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 6 },
   gaugeBox: {
     flexDirection: 'row',

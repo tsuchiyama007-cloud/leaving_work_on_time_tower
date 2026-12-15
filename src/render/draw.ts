@@ -10,11 +10,30 @@ import type { Effects } from './effects';
 import { COLORS, COLORS2 as C } from './palette';
 import type { Painter } from './painter';
 
+/** プレイヤーの見た目（キャラクターとスキン）。 */
+export interface PlayerLook {
+  characterId: string;
+  suit: string;
+  tie: string;
+  shirt: string;
+  hair: string;
+  accent: string;
+}
+
+const DEFAULT_LOOK: PlayerLook = {
+  characterId: 'newbie',
+  suit: COLORS.suitNavy,
+  tie: COLORS.tie,
+  shirt: COLORS.shirt,
+  hair: COLORS.hair,
+  accent: COLORS.suitNavy,
+};
+
 /**
  * ゲーム画面を1枚描く。ロジックの状態を読むだけで、変更はしない。
  * 仮素材（図形）で描いている。画像に差し替えるときは各 draw 関数を置き換える（当たり判定には影響しない）。
  */
-export function drawWorld(p: Painter, world: GameWorld, fx: Effects, time: number): void {
+export function drawWorld(p: Painter, world: GameWorld, fx: Effects, time: number, look: PlayerLook = DEFAULT_LOOK): void {
   p.save();
   if (fx.shake > 0) p.translate((Math.random() - 0.5) * fx.shake, (Math.random() - 0.5) * fx.shake);
 
@@ -32,7 +51,7 @@ export function drawWorld(p: Painter, world: GameWorld, fx: Effects, time: numbe
   if (world.boss && world.boss.phase !== 'defeated') drawBoss(p, world, time);
   for (const s of world.shots.items) drawShot(p, world, s, time);
   for (const b of world.attack.projectiles.items) drawPaper(p, b.x, b.y, b.age, world.powerLeft > 0);
-  drawPlayer(p, world, time, escaping);
+  drawPlayer(p, world, time, escaping, look);
   if (world.goal.id === 'helicopter' && (world.goal.windDir !== 0 || world.goal.windWarn > 0)) drawWind(p, world, time);
   fx.draw(p);
 
@@ -235,6 +254,18 @@ function drawBoss(p: Painter, world: GameWorld, time: number): void {
 // ---------------------------------------------------------------- 敵
 
 function drawEnemy(p: Painter, world: GameWorld, e: Enemy, time: number): void {
+  drawEnemyBody(p, world, e, time);
+  if (e.stun > 0) {
+    // 根回しで止まっている：頭の上で星が回る
+    const top = e.y - e.data.size.h / 2;
+    for (let i = 0; i < 3; i++) {
+      const a = time * 5 + (i * Math.PI * 2) / 3;
+      p.circle(e.x + Math.cos(a) * 14, top - 6 + Math.sin(a) * 4, 3, '#facc15');
+    }
+  }
+}
+
+function drawEnemyBody(p: Painter, world: GameWorld, e: Enemy, time: number): void {
   const d = e.data;
   const { w, h } = d.size;
   const flash = e.hitFlash > 0;
@@ -541,13 +572,17 @@ function drawItem(p: Painter, it: Item, time: number): void {
 
 // ---------------------------------------------------------------- プレイヤー
 
-function drawPlayer(p: Painter, world: GameWorld, time: number, escaping: boolean): void {
+function drawPlayer(p: Painter, world: GameWorld, time: number, escaping: boolean, look: PlayerLook): void {
   const h = world.health;
   const x = world.player.x;
   const y = world.playerY;
   const { w: sw, h: sh } = world.character.size;
+  const effect = world.ability.data.effect;
   if (world.ability.isActive) {
-    p.circle(x, y, 34 + Math.sin(time * 10) * 3, C.abilityAura);
+    if (effect === 'magnet') p.circle(x, y, 60 + Math.sin(time * 10) * 4, 'rgba(250,204,21,0.18)');
+    else if (effect === 'dash') {
+      for (let i = 1; i <= 3; i++) p.roundRect(x - sw / 2 - world.player.vx * 0.02 * i, y - sh / 2 + 18, sw, sh - 18, 8, `rgba(255,255,255,${0.25 / i})`);
+    } else p.circle(x, y, 34 + Math.sin(time * 10) * 3, C.abilityAura);
   }
   if (world.powerLeft > 0) p.circle(x, y - 10, 26, C.powerGlow);
   // 被弾後の無敵中は点滅（0.1秒ごと）。特殊能力の無敵は点滅しない
@@ -561,14 +596,7 @@ function drawPlayer(p: Painter, world: GameWorld, time: number, escaping: boolea
   } else {
     p.circle(x, y + sh / 2 - 2, sw * 0.45, COLORS.shadow);
   }
-  p.roundRect(x - sw / 2, top + 18, sw, sh - 18, 8, COLORS.suitNavy);
-  p.rect(x - 5, top + 18, 10, 16, COLORS.shirt);
-  p.rect(x - 2.5, top + 20, 5, 14, COLORS.tie);
-  const swing = Math.sin(time * 18) * 3;
-  p.roundRect(x - sw / 2 - 5, top + 22 + swing, 8, 20, 4, COLORS.suitNavy);
-  p.roundRect(x + sw / 2 - 3, top + 22 - swing, 8, 20, 4, COLORS.suitNavy);
-  p.circle(x, top + 11, 12, COLORS.skin);
-  p.roundRect(x - 12, top - 2, 24, 9, 4, COLORS.hair);
+  drawCharacterBody(p, x, top, sw, sh, look, Math.sin(time * 18) * 3);
   // 持っているパラシュート
   if (!escaping && world.goal.hasParachute) p.roundRect(x - 8, top + 30, 16, 16, 4, C.parachute);
   // シールド社員証
@@ -579,11 +607,44 @@ function drawPlayer(p: Painter, world: GameWorld, time: number, escaping: boolea
       p.circle(x + Math.cos(a) * r, y + Math.sin(a) * r, 2.5, C.shieldRing);
     }
   }
-  if (world.ability.isActive) {
+  if (world.ability.isActive && (effect === 'invincible' || effect === 'stun')) {
     for (let i = 0; i < 8; i++) {
       const a = (i / 8) * Math.PI * 2 - time * 3;
       p.circle(x + Math.cos(a) * 34, y + Math.sin(a) * 34, 3, C.abilityRing);
     }
+  }
+}
+
+/** キャラクターの体（スキンの色と、キャラクターごとの特徴）。 */
+function drawCharacterBody(p: Painter, x: number, top: number, sw: number, sh: number, look: PlayerLook, swing: number): void {
+  p.roundRect(x - sw / 2, top + 18, sw, sh - 18, 8, look.suit);
+  p.rect(x - 5, top + 18, 10, 16, look.shirt);
+  p.rect(x - 2.5, top + 20, 5, 14, look.tie);
+  p.roundRect(x - sw / 2 - 5, top + 22 + swing, 8, 20, 4, look.suit);
+  p.roundRect(x + sw / 2 - 3, top + 22 - swing, 8, 20, 4, look.suit);
+  p.circle(x, top + 11, 12, COLORS.skin);
+  switch (look.characterId) {
+    case 'clerk':
+      // まとめ髪と眼鏡
+      p.roundRect(x - 13, top - 3, 26, 10, 5, look.hair);
+      p.circle(x, top - 5, 6, look.hair);
+      p.rect(x - 9, top + 9, 7, 4, look.accent);
+      p.rect(x + 2, top + 9, 7, 4, look.accent);
+      p.rect(x - 2, top + 10, 4, 1.5, look.accent);
+      break;
+    case 'manager':
+      // 薄くなった頭と口ひげ
+      p.rect(x - 12, top + 2, 4, 8, look.hair);
+      p.rect(x + 8, top + 2, 4, 8, look.hair);
+      p.roundRect(x - 6, top + 15, 12, 3, 1.5, look.hair);
+      break;
+    case 'legend':
+      // オールバックとサングラス
+      p.roundRect(x - 13, top - 3, 26, 10, 5, look.hair);
+      p.roundRect(x - 10, top + 8, 20, 5, 2, look.accent);
+      break;
+    default:
+      p.roundRect(x - 12, top - 2, 24, 9, 4, look.hair);
   }
 }
 

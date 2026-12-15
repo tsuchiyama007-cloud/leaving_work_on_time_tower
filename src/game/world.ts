@@ -1,3 +1,4 @@
+import { DASH_SPEED_SCALE, MAGNET_SPEED, STUN_RADIUS } from '../data/abilities';
 import { CHARACTERS, DEFAULT_CHARACTER_ID } from '../data/characters';
 import { PRESIDENT } from '../data/boss';
 import { ENEMIES } from '../data/enemies';
@@ -124,6 +125,12 @@ export class GameWorld {
   inOvertimeAura = false;
   /** 直近のステップで起きた出来事（表示・効果音用）。ステップの最初に空にする。 */
   readonly events: GameEvent[] = [];
+  /** 実績・図鑑用の記録。 */
+  shotsFired = 0;
+  abilityKills = 0;
+  readonly defeated: Record<string, number> = {};
+  readonly destroyed: Record<string, number> = {};
+  readonly encountered = new Set<string>();
 
   private readonly rng: Rng;
   private forcedSpawnTimer = 0;
@@ -224,21 +231,26 @@ export class GameWorld {
     this.updateOvertime(dt);
 
     // 特殊能力・アイテム効果
-    if (input.ability && this.ability.activate()) this.emit('ability', this.player.x, baseY);
+    if (input.ability && this.ability.activate()) this.onAbilityActivated();
     this.ability.update(dt);
     this.powerLeft = Math.max(0, this.powerLeft - dt);
     this.attack.attackMultiplier = this.character.attackMultiplier * (this.powerLeft > 0 ? POWER_MULTIPLIER : 1);
-    this.health.extraInvincible = this.ability.isActive || (this.goal.id === 'timecard' && this.goal.phase === 'finishing');
+    const effect = this.ability.data.effect;
+    const abilityOn = this.ability.isActive;
+    this.health.extraInvincible =
+      (abilityOn && (effect === 'invincible' || effect === 'dash')) ||
+      (this.goal.id === 'timecard' && this.goal.phase === 'finishing');
 
     // プレイヤー
     this.player.slippery = this.isOnSlipZone();
     this.player.wind = this.updateWind(dt);
     this.player.locked = this.goal.id === 'timecard' && this.goal.phase === 'finishing';
-    this.player.update(dt, input);
+    this.player.update(dt, input, abilityOn && effect === 'dash' ? DASH_SPEED_SCALE : 1);
     this.health.update(dt);
     const py = this.playerY;
     if (this.attack.update(dt, input.fire && !this.player.locked, this.player.x, py - this.character.size.h / 2)) {
       this.emit('shoot', this.player.x, py);
+      this.shotsFired++;
     }
     this.attack.move(dt);
 
@@ -253,6 +265,7 @@ export class GameWorld {
     for (const e of this.enemies.items) updateEnemy(e, dt, ctx);
     for (const o of this.obstacles.items) updateObstacle(o, dt, hazardScroll);
     for (const it of this.items.items) updateItem(it, dt, this.scrollSpeed);
+    if (abilityOn && effect === 'magnet') this.pullCoins(dt);
     this.shots.update(dt);
     if (this.boss) this.boss.update(dt, this.player.x);
     this.updateForcedSpawns(dt);
@@ -270,6 +283,33 @@ export class GameWorld {
     this.despawn();
   }
 
+  // ---------------------------------------------------------------- 特殊能力
+
+  private onAbilityActivated(): void {
+    this.emit('ability', this.player.x, this.player.baseY);
+    if (this.ability.data.effect === 'stun') {
+      // 根回し：近くの敵を止める（社長には効かない）
+      for (const e of this.enemies.items) {
+        if (!e.alive) continue;
+        if ((e.x - this.player.x) ** 2 + (e.y - this.player.baseY) ** 2 < STUN_RADIUS * STUN_RADIUS) e.stun = this.ability.data.duration;
+      }
+    }
+  }
+
+  /** 書類整理：画面内のコインを吸い寄せる。 */
+  private pullCoins(dt: number): void {
+    for (const it of this.items.items) {
+      if (!it.alive || it.data.effect !== 'coin' || it.y < -10) continue;
+      const dx = this.player.x - it.x;
+      const dy = this.player.baseY - it.y;
+      const d = Math.hypot(dx, dy);
+      if (d < 1) continue;
+      const step = Math.min(d, MAGNET_SPEED * dt);
+      it.x += (dx / d) * step;
+      it.y += (dy / d) * step;
+    }
+  }
+
   // ---------------------------------------------------------------- 出現
 
   private spawnEntry(entry: PlanEntry): void {
@@ -279,10 +319,12 @@ export class GameWorld {
         return;
       case 'item': {
         initItem(this.items.spawn(), ITEMS[entry.id], entry.x, -20);
+        this.encountered.add(`item:${entry.id}`);
         return;
       }
       case 'enemy': {
         const data = ENEMIES[entry.id];
+        this.encountered.add(`enemy:${entry.id}`);
         if ('from' in entry) {
           const { x, vx } = sideSpawnX(data.size.w, data.sideSpeed, entry.from);
           initEnemy(this.enemies.spawn(), data, x, 70, vx);
@@ -293,6 +335,7 @@ export class GameWorld {
       }
       case 'obstacle': {
         const data = OBSTACLES[entry.id];
+        this.encountered.add(`obstacle:${entry.id}`);
         if ('from' in entry) {
           const { x, vx } = sideSpawnX(data.size.w, data.sideSpeed, entry.from);
           initObstacle(this.obstacles.spawn(), data, x, 40, vx);
@@ -327,6 +370,7 @@ export class GameWorld {
 
   private startEvent(id: EventId): void {
     const ev = this.eventSystem.start(id);
+    this.encountered.add(`event:${id}`);
     this.setNotice(ev.data.name + '！', ev.data.description, ev.data.warnTime + Math.min(3, ev.data.duration), 'warn');
     this.emit('eventWarn', this.player.x, this.player.baseY);
   }
@@ -380,7 +424,9 @@ export class GameWorld {
   private beginGoal(): void {
     // 目標の位置はシードから決める（ヘリポート・端末・窓）
     this.goal.begin(this.rng.range(90, WORLD_WIDTH - 90));
+    this.encountered.add(`goal:${this.goal.id}`);
     if (this.goal.phase === 'boss') {
+      this.encountered.add('enemy:president');
       this.boss = new PresidentBoss(this.shots, this.rng);
       this.setNotice('巨大社長 出現！', '予告をよく見て避けながら攻撃！', 2.5, 'warn');
       this.emit('warning', WORLD_WIDTH / 2, 100);
@@ -511,6 +557,8 @@ export class GameWorld {
         if (damageEnemy(e, p.damage)) {
           this.kills++;
           this.score += e.data.score;
+          this.defeated[e.data.id] = (this.defeated[e.data.id] ?? 0) + 1;
+          if (this.ability.isActive) this.abilityKills++;
           this.emit('enemyDefeated', e.x, e.y);
         } else {
           this.emit('hitEnemy', p.x, p.y);
@@ -524,6 +572,8 @@ export class GameWorld {
         if (b.damage(p.damage)) {
           this.score += PRESIDENT.score;
           this.kills++;
+          this.defeated.president = (this.defeated.president ?? 0) + 1;
+          if (this.ability.isActive) this.abilityKills++;
           this.emit('bossDefeated', b.x, b.y);
         } else {
           this.emit('bossHit', p.x, p.y);
@@ -537,6 +587,7 @@ export class GameWorld {
           this.emit('blocked', p.x, p.y);
         } else if (damageObstacle(o, p.damage)) {
           this.obstaclesDestroyed++;
+          this.destroyed[o.data.id] = (this.destroyed[o.data.id] ?? 0) + 1;
           this.score += o.data.score;
           this.emit('obstacleDestroyed', o.x, o.y);
         } else {
@@ -662,8 +713,20 @@ export class GameWorld {
       seed: this.seedData.seed,
       generatorVersion: this.seedData.generatorVersion,
       usedFallback: this.plan.usedFallback,
+      generatorAttempts: this.plan.attempts,
+      mode: this.seedData.mode,
       upgrades: [],
       playedAt: new Date().toISOString(),
+      stats: {
+        shotsFired: this.shotsFired,
+        hpLeft: this.health.hp,
+        defeated: { ...this.defeated },
+        destroyed: { ...this.destroyed },
+        abilityKills: this.abilityKills,
+        abilityUses: this.ability.uses,
+        encountered: [...this.encountered].sort(),
+        progress: cleared ? 1 : Math.min(0.99, this.distance / this.runner.totalLength),
+      },
     };
   }
 

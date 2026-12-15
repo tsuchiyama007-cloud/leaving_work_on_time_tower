@@ -4,11 +4,19 @@
  */
 import type { Size } from '../game/types';
 
-export type AbilityId = 'paidLeave';
+export type AbilityId = 'paidLeave' | 'paperSort' | 'nemawashi' | 'dash';
 
 export interface CharacterData {
   id: string;
   name: string;
+  /** 役割（バランス型など）。 */
+  role: string;
+  /** 紹介文。 */
+  description: string;
+  /** 解放に必要なコイン（0 なら最初から使える）。 */
+  price: number;
+  /** 解放に必要な実績（なければ条件なし）。 */
+  requiresAchievement?: string;
   maxHp: number;
   /** 攻撃力の倍率（GAME_SPEC 5.1）。 */
   attackMultiplier: number;
@@ -21,9 +29,20 @@ export interface CharacterData {
   abilityId: AbilityId;
 }
 
+/**
+ * 特殊能力の効果の種類。
+ * - invincible：無敵（有給休暇）
+ * - magnet    ：画面内のコインを吸い寄せる（書類整理）
+ * - stun      ：近くの敵を止める（根回し）
+ * - dash      ：速く動けて、ぶつかっても平気（退社ダッシュ）
+ */
+export type AbilityEffect = 'invincible' | 'magnet' | 'stun' | 'dash';
+
 export interface AbilityData {
   id: AbilityId;
   name: string;
+  effect: AbilityEffect;
+  description: string;
   /** 効果時間（秒）。 */
   duration: number;
   /** クールダウン（秒）。 */

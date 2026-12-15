@@ -20,9 +20,33 @@ export interface RunResult {
   generatorVersion: string;
   /** 生成検証に失敗して安全な既定パターンを使ったか。 */
   usedFallback: boolean;
+  /** ステージ生成を試した回数（サーバーでの検証に使う）。 */
+  generatorAttempts: number;
+  /** 通常プレイかデイリーか。 */
+  mode: 'normal' | 'daily';
   upgrades: string[];
+  stats: RunStats;
   /** ISO 8601 形式の日時。 */
   playedAt: string;
+}
+
+/** 実績・図鑑・報酬の計算に使う、1プレイの細かい記録。 */
+export interface RunStats {
+  /** 撃った弾の数（攻撃せずにクリア の判定）。 */
+  shotsFired: number;
+  /** 終了時の HP。 */
+  hpLeft: number;
+  /** 種類ごとの撃破数（敵）。 */
+  defeated: Record<string, number>;
+  /** 種類ごとの破壊数（障害物）。 */
+  destroyed: Record<string, number>;
+  /** 特殊能力の発動中に倒した敵の数。 */
+  abilityKills: number;
+  abilityUses: number;
+  /** 出会ったもの（図鑑の登録用）。'enemy:salesman' のような形。 */
+  encountered: string[];
+  /** 進んだ割合（0〜1）。 */
+  progress: number;
 }
 
 /** クリアボーナス（仮。SPEC_NOTES.md 参照）。 */
