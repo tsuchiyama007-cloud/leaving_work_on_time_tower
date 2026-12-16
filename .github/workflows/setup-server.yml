@@ -45,7 +45,7 @@ jobs:
           set -o pipefail
           npx wrangler d1 create teiji-tower 2>&1 | tee create.log || true
           if grep -q "code: 10000" create.log; then
-            echo "::error::API トークンに D1 の権限がありません。Cloudflare → My Profile → API Tokens で、このトークンの Edit を開き、Permissions に「Account / D1 / Edit」を追加して保存してから、もう一度実行してください（トークンの値は変わりません）。"
+            echo "::error::API トークンに D1 の権限がありません。Cloudflare → My Profile → API Tokens で、このトークンを開き、Account policy の鉛筆アイコンから「D1 Write」（画面によっては D1 / Edit）を追加して Update token で保存してから、もう一度実行してください（トークンの値は変わりません）。"
             exit 1
           fi
           npx wrangler d1 info teiji-tower --json > info.json 2>/dev/null || true
