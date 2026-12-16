@@ -6,7 +6,7 @@ import { skinById } from '../data/skins';
 import { LEVEL_TITLES } from '../data/titles';
 import type { GoalId } from '../data/types';
 import type { RunResult } from '../game/result';
-import { RUN_HISTORY_MAX, type SaveData } from '../save/saveData';
+import { ENCOUNTER_KEYS, RUN_HISTORY_MAX, type SaveData } from '../save/saveData';
 
 /**
  * やり込み要素の計算（画面・保存から切り離した純粋な関数）。
@@ -74,6 +74,10 @@ export function applyRunResult(save: SaveData, r: RunResult, now: string = new D
   s.stats.abilityKills += r.stats.abilityKills;
   s.stats.bossDefeated += r.stats.defeated.president ?? 0;
   s.stats.playTime += r.time;
+  // 人物ごとの遭遇記録
+  for (const [k, v] of Object.entries(r.stats.charEvents ?? {})) {
+    if (ENCOUNTER_KEYS.includes(k) && Number.isFinite(v) && v > 0) s.encounters[k] = (s.encounters[k] ?? 0) + v;
+  }
   if (r.cleared && GOAL_IDS.includes(r.goalType as GoalId) && !s.goalsCleared.includes(r.goalType as GoalId)) {
     s.goalsCleared.push(r.goalType as GoalId);
   }
@@ -81,7 +85,8 @@ export function applyRunResult(save: SaveData, r: RunResult, now: string = new D
   // 図鑑
   const known = new Set(COLLECTION.map((c) => c.id));
   const newCollection: string[] = [];
-  for (const id of r.stats.encountered) {
+  const seenRare = (r.reactionsSeen ?? []).map((id) => `rare:${id}`);
+  for (const id of [...r.stats.encountered, ...seenRare]) {
     if (known.has(id) && !s.collection[id]) {
       s.collection[id] = now;
       newCollection.push(id);
@@ -218,6 +223,16 @@ function achievementMet(id: string, s: SaveData, r: RunResult): boolean {
       return s.stats.plays >= 30;
     case 'dailyClear':
       return r.mode === 'daily' && r.cleared;
+    case 'bossYelled10':
+      return (s.encounters['boss.yell'] ?? 0) >= 10;
+    case 'managerDodge':
+      return (s.encounters['manager.dodge'] ?? 0) >= 1;
+    case 'coworkerBetrayed':
+      return (s.encounters['coworker.betray'] ?? 0) >= 1;
+    case 'clientCalls10':
+      return (s.encounters['client.call'] ?? 0) >= 10;
+    case 'lastTrainDown':
+      return (s.encounters['exhaustedBoss.defeat'] ?? 0) >= 1;
     default:
       return false;
   }
@@ -238,6 +253,10 @@ export function achievementProgress(id: string, s: SaveData): { value: number; t
       return { value: Math.min(1000, s.totalCoinsEarned), target: 1000 };
     case 'plays30':
       return { value: Math.min(30, s.stats.plays), target: 30 };
+    case 'bossYelled10':
+      return { value: Math.min(10, s.encounters['boss.yell'] ?? 0), target: 10 };
+    case 'clientCalls10':
+      return { value: Math.min(10, s.encounters['client.call'] ?? 0), target: 10 };
     default:
       return null;
   }

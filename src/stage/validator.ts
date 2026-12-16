@@ -1,6 +1,6 @@
 import { CHARACTERS, DEFAULT_CHARACTER_ID } from '../data/characters';
 import { ENEMIES } from '../data/enemies';
-import { EVENTS, MEETING_BOUNDS } from '../data/events';
+import { CLIENT_CALL_SPEED, COWORKER_FAKE_DELAY, EVENTS, MEETING_BOUNDS } from '../data/events';
 import { ITEMS } from '../data/items';
 import { OBSTACLES } from '../data/obstacles';
 import type { GoalId } from '../data/types';
@@ -80,13 +80,23 @@ function validatePath(segments: PlanSegment[], worldH: number, goal: GoalId): Va
   let hasRecovery = false;
   let oniTimes: number[] = [];
   const copierTimes: number[] = [];
+  const buchoTimes: number[] = [];
   const eventTimes: number[] = [];
+  const slowWindows: { from: number; to: number }[] = [];
 
   for (const seg of segments) {
     for (const e of seg.entries) {
       const spawnT = (offset + e.at) / SCROLL_SPEED;
       if (e.kind === 'event') {
         eventTimes.push(spawnT);
+        if (e.id === 'coworker') {
+          // 裏切りのときは鬼上司が来る（偽装協力なら少し遅れて）。結果に関係なく、来るものとして調べる
+          oniTimes.push(spawnT + EVENTS.coworker.warnTime + COWORKER_FAKE_DELAY);
+        }
+        if (e.id === 'clientCall') {
+          const ev = EVENTS.clientCall;
+          slowWindows.push({ from: spawnT + ev.warnTime, to: spawnT + ev.warnTime + ev.duration });
+        }
         if (e.id === 'meeting') {
           const ev = EVENTS.meeting;
           // 会議の壁が届くまでの時間（予告）から、終わるまで
@@ -105,6 +115,10 @@ function validatePath(segments: PlanSegment[], worldH: number, goal: GoalId): Va
           oniTimes.push(spawnT);
           continue; // 動きが複雑なので経路の確認には使わない（時間の重なりだけ確認）
         }
+        if (d.behavior === 'thrower') {
+          buchoTimes.push(spawnT);
+          continue; // 鬼上司と同じく、時間の重なりだけ確認
+        }
         if (d.behavior === 'turret') copierTimes.push(spawnT);
         if ('from' in e) {
           const t = sideThreat(spawnT, e.from, d.sideSpeed, d.warnTime, d.hitbox.w, d.hitbox.h, playerY, playerH, 40);
@@ -115,7 +129,7 @@ function validatePath(segments: PlanSegment[], worldH: number, goal: GoalId): Va
         const y0 = -d.size.h / 2 - 8;
         const t = spawnT + (playerY - y0) / v;
         // 進路をふさぐ敵は横にも動くので、少し広めに見る
-        const reach = d.behavior === 'blocker' ? 24 : 0;
+        const reach = d.behavior === 'blocker' ? 24 : d.behavior === 'grabber' ? 40 : 0;
         threats.push({
           t,
           half: (d.hitbox.h + playerH) / 2 / v,
@@ -176,6 +190,9 @@ function validatePath(segments: PlanSegment[], worldH: number, goal: GoalId): Va
   }
   // 1つ前の時間に居られた場所から、移動できる範囲（step マス）だけ広げて、ぶつからない所を残す
   const step = Math.max(1, Math.floor((character.moveSpeed * SPEED_FACTOR * SLOT) / CELL));
+  // 取引先からの電話の間は遅くなる
+  const slowStep = Math.max(1, Math.floor((character.moveSpeed * SPEED_FACTOR * CLIENT_CALL_SPEED * SLOT) / CELL));
+  const isSlow = (t: number) => slowWindows.some((w) => t >= w.from && t <= w.to);
   let reach = new Uint8Array(cells).fill(1);
   let next = new Uint8Array(cells);
   const prefix = new Int32Array(cells + 1);
@@ -183,9 +200,10 @@ function validatePath(segments: PlanSegment[], worldH: number, goal: GoalId): Va
     for (let c = 0; c < cells; c++) prefix[c + 1] = prefix[c] + reach[c];
     let any = false;
     const row = s * cells;
+    const st = slowWindows.length > 0 && isSlow(s * SLOT) ? slowStep : step;
     for (let c = 0; c < cells; c++) {
-      const lo = c - step < 0 ? 0 : c - step;
-      const hi = c + step >= cells ? cells - 1 : c + step;
+      const lo = c - st < 0 ? 0 : c - st;
+      const hi = c + st >= cells ? cells - 1 : c + st;
       const ok = blocked[row + c] === 0 && prefix[hi + 1] - prefix[lo] > 0;
       next[c] = ok ? 1 : 0;
       if (ok) any = true;
@@ -240,6 +258,16 @@ function validatePath(segments: PlanSegment[], worldH: number, goal: GoalId): Va
     if (copierTimes.some((c) => c > o - 5 && c < o + 9)) {
       issues.push({ rule: 'shooter-overlap', message: '鬼上司とコピー機が同時に出る' });
       break;
+    }
+  }
+
+  // 部長（書類の束を投げる）は、鬼上司・コピー機・ほかの部長と重ならない
+  buchoTimes.sort((a, b) => a - b);
+  for (let i = 0; i < buchoTimes.length; i++) {
+    const b = buchoTimes[i];
+    if (i > 0 && b - buchoTimes[i - 1] < 11) issues.push({ rule: 'bucho-overlap', message: '部長が同時に2人出る' });
+    if (oniTimes.some((o) => o > b - 9 && o < b + 10) || copierTimes.some((c) => c > b - 5 && c < b + 10)) {
+      issues.push({ rule: 'shooter-overlap', message: '部長と、ほかの撃ってくる敵が同時に出る' });
     }
   }
 

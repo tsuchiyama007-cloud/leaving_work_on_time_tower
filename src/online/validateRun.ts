@@ -110,7 +110,11 @@ export function runBounds(path: PlanSegment[], plan: StagePlan, sub: Pick<RunSub
   let items = 0;
   for (const seg of path) {
     for (const e of seg.entries) {
-      if (e.kind === 'enemy') {
+      if (e.kind === 'event' && e.id === 'coworker') {
+        // 同僚の裏切りで鬼上司が1人来ることがある
+        enemies++;
+        enemyScore += ENEMIES.oniBoss.score;
+      } else if (e.kind === 'enemy') {
         enemies++;
         enemyScore += ENEMIES[e.id].score;
       } else if (e.kind === 'obstacle') {

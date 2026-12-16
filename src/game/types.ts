@@ -53,10 +53,27 @@ export type GameEventType =
   | 'goalArrived'
   | 'bossHit'
   | 'bossDefeated'
-  | 'warning';
+  | 'warning'
+  /** 敵が現れた（id：敵の id）。 */
+  | 'enemyAppeared'
+  /** 社長が攻撃の予告を始めた（id：攻撃の種類）。 */
+  | 'bossAttack'
+  /** 社長の HP が半分を切った。 */
+  | 'bossHalf'
+  /** 部長が書類の束を投げた。 */
+  | 'bundleThrown'
+  /** 終電を逃した上司に捕まった。 */
+  | 'grabbed'
+  /** 同僚イベントの結果（id：help／betray／fake／fakeReveal）。 */
+  | 'coworker';
 
 export interface GameEvent {
   type: GameEventType;
   x: number;
   y: number;
+  /**
+   * 補足（何が起きたか）。enemyAppeared・enemyDefeated：敵の id、playerDamaged：当たったものの id、
+   * eventBegin：イベントの id、bossAttack：攻撃の種類、coworker：結果。表示（リアクション演出）に使う。
+   */
+  id?: string;
 }

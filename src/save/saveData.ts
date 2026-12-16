@@ -1,5 +1,6 @@
 import { CHARACTERS, DEFAULT_CHARACTER_ID } from '../data/characters';
 import { ACHIEVEMENTS } from '../data/achievements';
+import { PEOPLE } from '../data/people';
 import { COLLECTION } from '../data/collection';
 import { GOAL_IDS } from '../data/goals';
 import { SKINS, defaultSkinFor, skinById } from '../data/skins';
@@ -81,6 +82,8 @@ export interface SaveData {
   titles: { unlocked: string[]; selected: string };
   /** 図鑑 id → 登録日時。 */
   collection: Record<string, string>;
+  /** 人物ごとの遭遇記録（'boss.yell' → 回数）。キーは src/data/people.ts の records。 */
+  encounters: Record<string, number>;
   /** ゴールごとの自己ベスト（通常プレイ）。 */
   bestTimes: Partial<Record<GoalId, number>>;
   daily: DailyRecord;
@@ -91,6 +94,12 @@ export interface SaveData {
 }
 
 export const RUN_HISTORY_MAX = 20;
+
+/** 遭遇記録として保存するキー（人物ごとの出来事）。 */
+export const ENCOUNTER_KEYS: string[] = [
+  ...Object.values(PEOPLE).flatMap((p) => p.records.map((r) => r.key)),
+  'boss.hit',
+];
 
 export function createDefaultSave(): SaveData {
   return {
@@ -105,6 +114,7 @@ export function createDefaultSave(): SaveData {
     achievements: {},
     titles: { unlocked: ['newcomer'], selected: 'newcomer' },
     collection: {},
+    encounters: {},
     bestTimes: {},
     daily: { date: '', bestTime: null, plays: 0, cleared: false },
     settings: { sound: true, vibration: true, sensitivity: SENSITIVITY_RANGE.default, showFps: false },
@@ -169,6 +179,13 @@ export function sanitize(raw: Record<string, unknown>): SaveData {
   out.titles = { unlocked: titles, selected: typeof tt.selected === 'string' && titles.includes(tt.selected) ? tt.selected : 'newcomer' };
 
   out.collection = dateMap(raw.collection, COLLECTION.map((c) => c.id));
+
+  const en = isObject(raw.encounters) ? raw.encounters : {};
+  out.encounters = {};
+  for (const k of ENCOUNTER_KEYS) {
+    const v = num(en[k], 0);
+    if (v > 0) out.encounters[k] = Math.floor(v);
+  }
 
   const bt = isObject(raw.bestTimes) ? raw.bestTimes : {};
   for (const g of GOAL_IDS) {

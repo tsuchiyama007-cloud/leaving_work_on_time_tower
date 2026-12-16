@@ -2,7 +2,14 @@ import { DASH_SPEED_SCALE, MAGNET_SPEED, STUN_RADIUS } from '../data/abilities';
 import { CHARACTERS, DEFAULT_CHARACTER_ID } from '../data/characters';
 import { PRESIDENT } from '../data/boss';
 import { ENEMIES } from '../data/enemies';
-import { MEETING_BOUNDS } from '../data/events';
+import {
+  CLIENT_CALL_SPEED,
+  COWORKER_BETRAY_OVERTIME,
+  COWORKER_FAKE_DELAY,
+  COWORKER_HELP_STUN,
+  COWORKER_OUTCOMES,
+  MEETING_BOUNDS,
+} from '../data/events';
 import { GOALS } from '../data/goals';
 import { COFFEE_TO_COINS, ITEMS, POWER_MULTIPLIER } from '../data/items';
 import { OBSTACLES } from '../data/obstacles';
@@ -131,11 +138,21 @@ export class GameWorld {
   readonly defeated: Record<string, number> = {};
   readonly destroyed: Record<string, number> = {};
   readonly encountered = new Set<string>();
+  /** 人物ごとの出来事の回数（遭遇記録・実績用）。'boss.yell' のような形。 */
+  readonly charEvents: Record<string, number> = {};
 
   private readonly rng: Rng;
   private forcedSpawnTimer = 0;
   private goalHazardTimer = 0;
   private parachuteCooldown = 0;
+  /** 終電上司に捕まって動けない残り時間。 */
+  grabLeft = 0;
+  /** 同僚の偽装協力：裏切りがばれるまでの残り時間（0 なら予定なし）。 */
+  private coworkerFakeLeft = 0;
+  /** 部長の束に当たったか（部長が去るときに「回避」を数える）。 */
+  private buchoHurt = false;
+  private bossPhase: string | null = null;
+  private bossHalfSent = false;
   private finishedResult: RunResult | null = null;
   private readonly hitbox: Box = { x: 0, y: 0, w: 0, h: 0 };
   private readonly tmpBox: Box = { x: 0, y: 0, w: 0, h: 0 };
@@ -244,8 +261,10 @@ export class GameWorld {
     // プレイヤー
     this.player.slippery = this.isOnSlipZone();
     this.player.wind = this.updateWind(dt);
-    this.player.locked = this.goal.id === 'timecard' && this.goal.phase === 'finishing';
-    this.player.update(dt, input, abilityOn && effect === 'dash' ? DASH_SPEED_SCALE : 1);
+    this.grabLeft = Math.max(0, this.grabLeft - dt);
+    this.player.locked = (this.goal.id === 'timecard' && this.goal.phase === 'finishing') || this.grabLeft > 0;
+    const speedScale = (abilityOn && effect === 'dash' ? DASH_SPEED_SCALE : 1) * (this.eventSystem.isActive('clientCall') ? CLIENT_CALL_SPEED : 1);
+    this.player.update(dt, input, speedScale);
     this.health.update(dt);
     const py = this.playerY;
     if (this.attack.update(dt, input.fire && !this.player.locked, this.player.x, py - this.character.size.h / 2)) {
@@ -261,13 +280,26 @@ export class GameWorld {
       playerY: py,
       shots: this.shots,
       hoverY: HOVER_Y,
+      onAttack: (e) => {
+        if (e.data.behavior === 'chaser') {
+          // 説教ビーム＝怒鳴られた
+          this.count('boss.yell');
+        } else {
+          this.count('manager.throw');
+          this.emit('bundleThrown', e.x, e.y, e.data.id);
+        }
+      },
     };
     for (const e of this.enemies.items) updateEnemy(e, dt, ctx);
     for (const o of this.obstacles.items) updateObstacle(o, dt, hazardScroll);
     for (const it of this.items.items) updateItem(it, dt, this.scrollSpeed);
     if (abilityOn && effect === 'magnet') this.pullCoins(dt);
     this.shots.update(dt);
-    if (this.boss) this.boss.update(dt, this.player.x);
+    if (this.boss) {
+      this.boss.update(dt, this.player.x);
+      this.watchBoss();
+    }
+    this.updateCoworker(dt);
     this.updateForcedSpawns(dt);
 
     this.resolveProjectileHits();
@@ -324,12 +356,13 @@ export class GameWorld {
       }
       case 'enemy': {
         const data = ENEMIES[entry.id];
-        this.encountered.add(`enemy:${entry.id}`);
         if ('from' in entry) {
           const { x, vx } = sideSpawnX(data.size.w, data.sideSpeed, entry.from);
           initEnemy(this.enemies.spawn(), data, x, 70, vx);
+          this.onEnemyAppeared(data.id, x);
         } else {
           initEnemy(this.enemies.spawn(), data, entry.x, -data.size.h / 2 - 8);
+          this.onEnemyAppeared(data.id, entry.x);
         }
         return;
       }
@@ -346,6 +379,17 @@ export class GameWorld {
         return;
       }
     }
+  }
+
+  private onEnemyAppeared(id: string, x: number): void {
+    this.encountered.add(`enemy:${id}`);
+    const person = PERSON_OF_ENEMY[id];
+    if (person) {
+      this.encountered.add(`person:${person}`);
+      this.count(`${person}.appear`);
+    }
+    if (id === 'bucho') this.buchoHurt = false;
+    this.emit('enemyAppeared', x, 60, id);
   }
 
   /** 強制残業中は、空いている場所に弱い敵・障害物を追加で出す（密度が少し上がる）。 */
@@ -379,13 +423,79 @@ export class GameWorld {
     const r = this.eventSystem.update(dt);
     const ev = this.eventSystem.current;
     if (r === 'begin' && ev) {
-      this.emit('eventBegin', this.player.x, this.player.baseY);
+      this.emit('eventBegin', this.player.x, this.player.baseY, ev.data.id);
       if (ev.data.id === 'meeting') this.player.setBounds(MEETING_BOUNDS.min, MEETING_BOUNDS.max);
       if (ev.data.id === 'paidLeaveDenied') this.ability.paused = true;
+      if (ev.data.id === 'coworker') this.beginCoworker();
+      if (ev.data.id === 'clientCall') {
+        this.encountered.add('person:client');
+        this.count('client.call');
+      }
     } else if (r === 'end') {
       const id = this.eventSystem.finish();
       if (id === 'meeting') this.player.setBounds(null, null);
       if (id === 'paidLeaveDenied') this.ability.paused = false;
+    }
+  }
+
+  // ---------------------------------------------------------------- 同僚
+
+  /** 同僚イベント：協力・裏切り・偽装協力のどれになるかはシードの乱数で決める（同じステージなら同じ結果）。 */
+  private beginCoworker(): void {
+    this.encountered.add('person:coworker');
+    const r = this.rng.next();
+    if (r < COWORKER_OUTCOMES.help) {
+      this.coworkerHelp();
+    } else if (r < COWORKER_OUTCOMES.help + COWORKER_OUTCOMES.betray) {
+      this.coworkerBetray('betray');
+    } else {
+      // 偽装協力：いったん助けるふりをして、少しあとで裏切る
+      this.count('coworker.fake');
+      this.setNotice('同僚「こっちです！」', '助けてくれる…？', COWORKER_FAKE_DELAY, 'good');
+      this.emit('coworker', this.player.x, this.player.baseY, 'fake');
+      this.coworkerFakeLeft = COWORKER_FAKE_DELAY;
+    }
+  }
+
+  private updateCoworker(dt: number): void {
+    if (this.coworkerFakeLeft <= 0) return;
+    this.coworkerFakeLeft -= dt;
+    if (this.coworkerFakeLeft <= 0) {
+      this.coworkerFakeLeft = 0;
+      this.coworkerBetray('fakeReveal');
+    }
+  }
+
+  private coworkerHelp(): void {
+    this.count('coworker.help');
+    for (const e of this.enemies.items) if (e.alive) e.stun = Math.max(e.stun, COWORKER_HELP_STUN);
+    this.shots.clear();
+    this.setNotice('同僚が助けてくれた！', `敵が ${COWORKER_HELP_STUN} 秒止まる`, 2, 'good');
+    this.emit('coworker', this.player.x, this.player.baseY, 'help');
+  }
+
+  private coworkerBetray(kind: 'betray' | 'fakeReveal'): void {
+    this.count('coworker.betray');
+    this.setNotice('同僚に裏切られた！', '鬼上司が来る！', 2.5, 'warn');
+    this.emit('coworker', this.player.x, this.player.baseY, kind);
+    this.handleOvertime(this.overtime.add(COWORKER_BETRAY_OVERTIME));
+    if (this.goal.phase === 'approach') {
+      const x = this.player.x < WORLD_WIDTH / 2 ? WORLD_WIDTH - 90 : 90;
+      initEnemy(this.enemies.spawn(), ENEMIES.oniBoss, x, -ENEMIES.oniBoss.size.h / 2 - 8);
+      this.onEnemyAppeared('oniBoss', x);
+    }
+  }
+
+  // ---------------------------------------------------------------- 社長
+
+  /** 社長の様子の変化を、表示用の出来事として伝える。 */
+  private watchBoss(): void {
+    const b = this.boss!;
+    if (b.phase === 'warn' && this.bossPhase !== 'warn') this.emit('bossAttack', b.x, b.y, b.attack);
+    this.bossPhase = b.phase;
+    if (!this.bossHalfSent && b.alive && b.hp <= b.maxHp / 2) {
+      this.bossHalfSent = true;
+      this.emit('bossHalf', b.x, b.y, 'president');
     }
   }
 
@@ -427,7 +537,10 @@ export class GameWorld {
     this.encountered.add(`goal:${this.goal.id}`);
     if (this.goal.phase === 'boss') {
       this.encountered.add('enemy:president');
+      this.encountered.add('person:president');
+      this.count('president.appear');
       this.boss = new PresidentBoss(this.shots, this.rng);
+      this.emit('enemyAppeared', WORLD_WIDTH / 2, 60, 'president');
       this.setNotice('巨大社長 出現！', '予告をよく見て避けながら攻撃！', 2.5, 'warn');
       this.emit('warning', WORLD_WIDTH / 2, 100);
     }
@@ -559,7 +672,9 @@ export class GameWorld {
           this.score += e.data.score;
           this.defeated[e.data.id] = (this.defeated[e.data.id] ?? 0) + 1;
           if (this.ability.isActive) this.abilityKills++;
-          this.emit('enemyDefeated', e.x, e.y);
+          const person = PERSON_OF_ENEMY[e.data.id];
+          if (person) this.count(`${person}.defeat`);
+          this.emit('enemyDefeated', e.x, e.y, e.data.id);
         } else {
           this.emit('hitEnemy', p.x, p.y);
         }
@@ -574,7 +689,8 @@ export class GameWorld {
           this.kills++;
           this.defeated.president = (this.defeated.president ?? 0) + 1;
           if (this.ability.isActive) this.abilityKills++;
-          this.emit('bossDefeated', b.x, b.y);
+          this.count('president.defeat');
+          this.emit('bossDefeated', b.x, b.y, 'president');
         } else {
           this.emit('bossHit', p.x, p.y);
         }
@@ -646,18 +762,25 @@ export class GameWorld {
     const hb = this.playerBox();
     let hit = false;
     let overtimeAdd = 0;
+    let cause = '';
     for (const e of this.enemies.items) {
-      if (enemyIsSolid(e) && overlaps(hb, this.box(e.x, e.y, e.data.hitbox.w, e.data.hitbox.h))) {
-        hit = true;
-        overtimeAdd = e.data.overtimeOnHit;
-        break;
+      if (!enemyIsSolid(e) || !overlaps(hb, this.box(e.x, e.y, e.data.hitbox.w, e.data.hitbox.h))) continue;
+      if (e.data.behavior === 'grabber') {
+        // ダメージはないが、すがりつかれてしばらく動けない
+        if (this.grabLeft <= 0) this.grab(e);
+        continue;
       }
+      hit = true;
+      overtimeAdd = e.data.overtimeOnHit;
+      cause = e.data.id;
+      break;
     }
     if (!hit) {
       for (const o of this.obstacles.items) {
         if (obstacleIsHazard(o) && overlaps(hb, this.box(o.x, o.y, o.hw, o.hh))) {
           hit = true;
           overtimeAdd = o.data.overtimeOnHit ?? 0;
+          cause = o.data.id;
           break;
         }
       }
@@ -667,6 +790,11 @@ export class GameWorld {
         if (shotIsActive(s) && overlaps(hb, s)) {
           hit = true;
           if (s.kind === 'beam') overtimeAdd = ENEMIES.oniBoss.overtimeOnHit;
+          if (s.owner === 'bucho') {
+            overtimeAdd = ENEMIES.bucho.overtimeOnHit;
+            this.buchoHurt = true;
+          }
+          cause = s.owner || s.kind;
           break;
         }
       }
@@ -677,15 +805,30 @@ export class GameWorld {
     if (r === 'shielded') {
       this.emit('shielded', hb.x, hb.y);
     } else if (r === 'damaged') {
-      this.emit('playerDamaged', hb.x, hb.y);
+      if (cause === 'oniBoss') this.count('boss.hit');
+      if (cause === 'phone') this.count('client.call');
+      this.emit('playerDamaged', hb.x, hb.y, cause);
       this.handleOvertime(this.overtime.add(OVERTIME.onDamage + overtimeAdd));
       if (this.health.isDead) this.finish(false);
     }
   }
 
+  private grab(e: Enemy): void {
+    e.alive = false;
+    this.grabLeft = e.data.grabTime ?? 1;
+    this.count('exhaustedBoss.grab');
+    this.setNotice('捕まった！', '終電を逃した上司にすがりつかれた…', 1.5, 'warn');
+    this.emit('grabbed', this.player.x, this.player.baseY, e.data.id);
+    this.handleOvertime(this.overtime.add(e.data.overtimeOnHit));
+  }
+
   private despawn(): void {
     const limit = this.height + DESPAWN_MARGIN;
     for (const e of this.enemies.items) if (e.y - e.data.size.h / 2 > limit) e.alive = false;
+    // 部長が去った（倒した・帰った）とき、束に一度も当たっていなければ「回避」
+    for (const e of this.enemies.items) {
+      if (!e.alive && e.data.behavior === 'thrower' && e.thrown > 0 && !this.buchoHurt) this.count('manager.dodge');
+    }
     for (const o of this.obstacles.items) if (o.y - o.data.size.h / 2 > limit) o.alive = false;
     for (const it of this.items.items) if (it.y - 30 > limit) it.alive = false;
     this.enemies.releaseWhere(notAlive);
@@ -725,6 +868,7 @@ export class GameWorld {
         abilityKills: this.abilityKills,
         abilityUses: this.ability.uses,
         encountered: [...this.encountered].sort(),
+        charEvents: { ...this.charEvents },
         progress: cleared ? 1 : Math.min(0.99, this.distance / this.runner.totalLength),
       },
     };
@@ -747,8 +891,12 @@ export class GameWorld {
     if (this.notice.left <= 0) this.notice = null;
   }
 
-  private emit(type: GameEventType, x: number, y: number): void {
-    this.events.push({ type, x, y });
+  private emit(type: GameEventType, x: number, y: number, id?: string): void {
+    this.events.push(id === undefined ? { type, x, y } : { type, x, y, id });
+  }
+
+  private count(key: string): void {
+    this.charEvents[key] = (this.charEvents[key] ?? 0) + 1;
   }
 
   private playerBox(): Box {
@@ -775,6 +923,13 @@ function routeHint(route: RouteType): string {
   if (route === 'danger') return '障害物は多いが、近道';
   return '敵は多いが、コイン・アイテムが豊富';
 }
+
+/** 敵の id → 人物（遭遇記録・図鑑の「人物」）。 */
+const PERSON_OF_ENEMY: Record<string, string> = {
+  oniBoss: 'boss',
+  bucho: 'manager',
+  lastTrainBoss: 'exhaustedBoss',
+};
 
 function notAlive(item: { alive: boolean }): boolean {
   return !item.alive;

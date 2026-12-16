@@ -10,6 +10,8 @@ const sales = (at: number, x: number): TemplateEntry => ({ at, kind: 'enemy', id
 const oni = (at: number, x: number): TemplateEntry => ({ at, kind: 'enemy', id: 'oniBoss', x });
 const phone = (at: number, from: 'left' | 'right'): TemplateEntry => ({ at, kind: 'enemy', id: 'phone', from });
 const copier = (at: number, x: number): TemplateEntry => ({ at, kind: 'enemy', id: 'copier', x });
+const bucho = (at: number, x: number): TemplateEntry => ({ at, kind: 'enemy', id: 'bucho', x });
+const lastTrain = (at: number, x: number): TemplateEntry => ({ at, kind: 'enemy', id: 'lastTrainBoss', x });
 const small = (at: number, x: number): TemplateEntry => ({ at, kind: 'obstacle', id: 'paperPileSmall', x });
 const large = (at: number, x: number): TemplateEntry => ({ at, kind: 'obstacle', id: 'paperPileLarge', x });
 const desk = (at: number, from: 'left' | 'right'): TemplateEntry => ({ at, kind: 'obstacle', id: 'flyingDesk', from });
@@ -37,6 +39,8 @@ export const SECTIONS: StageSectionData[] = [
   { id: 'mid-clock', phase: 'mid', difficulty: 2, length: 260, weight: 2, entries: [clock(0, 90), small(130, 260)] },
   { id: 'mid-phones', phase: 'mid', difficulty: 2, length: 420, weight: 2, entries: [phone(0, 'left'), phone(260, 'right')] },
   { id: 'mid-pool-sales', phase: 'mid', difficulty: 1, length: 280, weight: 2, entries: [pool(0, 180), sales(150, 90)] },
+  { id: 'mid-bucho', phase: 'mid', difficulty: 2, length: 760, weight: 2, entries: [bucho(0, 180), small(560, 90)] },
+  { id: 'mid-last-train', phase: 'mid', difficulty: 2, length: 320, weight: 2, entries: [lastTrain(0, 110), small(200, 280)] },
 
   // ---- 終盤（難度2〜3） ----
   { id: 'late-laser-pile', phase: 'late', difficulty: 3, length: 260, weight: 2, entries: [laser(0, 240, 240), small(0, 60)] },
@@ -47,6 +51,8 @@ export const SECTIONS: StageSectionData[] = [
   { id: 'late-pool-desk', phase: 'late', difficulty: 3, length: 380, weight: 2, entries: [pool(0, 180), desk(120, 'right')] },
   { id: 'late-sales-line', phase: 'late', difficulty: 2, length: 320, weight: 2, entries: [sales(0, 70), sales(0, 180), sales(0, 290)] },
   { id: 'late-laser-gate', phase: 'late', difficulty: 2, length: 260, weight: 2, entries: [laser(0, 90, 180), laser(220, 270, 180)] },
+  { id: 'late-bucho', phase: 'late', difficulty: 3, length: 760, weight: 2, entries: [bucho(0, 240), small(300, 60), small(600, 300)] },
+  { id: 'late-last-train', phase: 'late', difficulty: 3, length: 380, weight: 2, entries: [lastTrain(0, 250), sales(180, 80)] },
 
   // ---- 社内イベント ----
   {
@@ -88,6 +94,24 @@ export const SECTIONS: StageSectionData[] = [
     weight: 1,
     event: 'paidLeaveDenied',
     entries: [small(200, 180), sales(420, 90)],
+  },
+  {
+    id: 'event-coworker',
+    phase: 'event',
+    difficulty: 2,
+    length: 820,
+    weight: 1,
+    event: 'coworker',
+    entries: [small(280, 90), small(520, 270), small(700, 160)],
+  },
+  {
+    id: 'event-client-call',
+    phase: 'event',
+    difficulty: 2,
+    length: 760,
+    weight: 1,
+    event: 'clientCall',
+    entries: [small(240, 180), sales(440, 90), small(640, 280)],
   },
   { id: 'event-chime', phase: 'event', difficulty: 1, length: 560, weight: 1, event: 'chime', entries: [item(160, 'chimeBonus', 270), small(320, 90)] },
 

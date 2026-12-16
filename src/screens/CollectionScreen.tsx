@@ -1,9 +1,11 @@
 import { useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ACHIEVEMENTS } from '../data/achievements';
 import { CATEGORY_NAMES, COLLECTION, type CollectionCategory } from '../data/collection';
+import { PEOPLE, type PersonId } from '../data/people';
 import { TITLES } from '../data/titles';
+import { ART } from '../generated/artManifest';
 import { achievementProgress, selectTitle } from '../meta/progress';
 import type { SaveData } from '../save/saveData';
 import { ScreenHeader } from '../ui/ScreenHeader';
@@ -47,10 +49,22 @@ export function CollectionScreen({ save, onChange, onBack }: Props) {
               <Text style={styles.section}>{CATEGORY_NAMES[cat]}</Text>
               {COLLECTION.filter((c) => c.category === cat).map((c) => {
                 const got = !!save.collection[c.id];
+                const art = got && c.image ? ART[c.image] : undefined;
+                const person = c.category === 'person' ? PEOPLE[c.id.slice('person:'.length) as PersonId] : undefined;
                 return (
-                  <View key={c.id} style={[styles.card, !got && styles.cardLocked]} testID={`entry-${c.id}`}>
-                    <Text style={styles.cardTitle}>{got ? c.name : '？？？'}</Text>
-                    <Text style={styles.cardText}>{got ? c.text : 'まだ出会っていない'}</Text>
+                  <View key={c.id} style={[styles.card, styles.cardRow, !got && styles.cardLocked]} testID={`entry-${c.id}`}>
+                    {art && <Image source={art.source} style={[styles.thumb, { width: (THUMB_H * art.w) / art.h }]} />}
+                    <View style={styles.cardBody}>
+                      <Text style={styles.cardTitle}>{got ? c.name : '？？？'}</Text>
+                      <Text style={styles.cardText}>
+                        {got ? c.text : c.category === 'rare' ? 'まだ見ていない（ごくまれに起きる）' : 'まだ出会っていない'}
+                      </Text>
+                      {got && person && (
+                        <Text style={styles.records} testID={`records-${person.id}`}>
+                          {person.records.map((r) => `${r.label} ${save.encounters[r.key] ?? 0}回`).join('　')}
+                        </Text>
+                      )}
+                    </View>
                   </View>
                 );
               })}
@@ -111,6 +125,8 @@ export function CollectionScreen({ save, onChange, onBack }: Props) {
   );
 }
 
+const THUMB_H = 72;
+
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: THEME.bg },
   tabs: { flexDirection: 'row', gap: 6, paddingHorizontal: 12, paddingBottom: 8 },
@@ -123,7 +139,10 @@ const styles = StyleSheet.create({
   card: { backgroundColor: '#fff', borderRadius: 12, padding: 10, marginBottom: 6 },
   cardLocked: { backgroundColor: '#cbd5e1' },
   cardUsing: { borderWidth: 3, borderColor: THEME.accent },
-  cardRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  cardRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 10 },
+  cardBody: { flex: 1 },
+  thumb: { height: THUMB_H, borderRadius: 8, backgroundColor: '#f1f5f9' },
+  records: { fontSize: 11, color: '#b45309', fontWeight: '800', marginTop: 4 },
   cardTitle: { fontWeight: '900', fontSize: 15, color: THEME.text },
   cardText: { fontSize: 12, color: THEME.textSub, marginTop: 2 },
   reward: { fontSize: 11, color: '#a16207', fontWeight: '800' },

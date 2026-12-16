@@ -32,7 +32,9 @@
     "web": "expo start --web",
     "typecheck": "tsc --noEmit",
     "test": "jest",
-    "build:pwa": "node scripts/build-pwa.js"
+    "build:pwa": "node scripts/build-pwa.js",
+    "art": "node scripts/gen-art-manifest.js",
+    "art:check": "node scripts/gen-art-manifest.js --check"
   },
   "private": true,
   "jest": {

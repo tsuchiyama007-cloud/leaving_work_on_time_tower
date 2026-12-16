@@ -26,6 +26,10 @@ export interface Enemy {
   hitFlash: number;
   /** 根回しで止まっている残り時間（秒）。止まっている間は動かず、攻撃もしない。 */
   stun: number;
+  /** thrower：投げる前の構え（表示用。0 より大きい間は腕を振り上げている）。 */
+  windup: number;
+  /** thrower：投げた回数。 */
+  thrown: number;
   age: number;
 }
 
@@ -36,7 +40,15 @@ export interface EnemyContext {
   shots: EnemyShots;
   /** 鬼上司が留まる高さ。 */
   hoverY: number;
+  /** 鬼上司が説教ビームを撃った・部長が書類の束を投げたとき。 */
+  onAttack?: (e: Enemy) => void;
 }
+
+/** 部長の書類の束：3つを扇形に投げる（間は必ず通れるだけ空く）。 */
+export const BUNDLE_SPREAD = 80;
+export const BUNDLE_SPEED = 165;
+/** 終電上司が横に寄ってくるのをやめる距離（プレイヤーの手前でいきなり寄ってこないように）。 */
+const GRABBER_STOP_STEERING = 150;
 
 export function createEnemy(): Enemy {
   return {
@@ -55,6 +67,8 @@ export function createEnemy(): Enemy {
     stayLeft: 0,
     hitFlash: 0,
     stun: 0,
+    windup: 0,
+    thrown: 0,
     age: 0,
   };
 }
@@ -69,12 +83,14 @@ export function initEnemy(e: Enemy, data: EnemyData, x: number, y: number, vx = 
   e.hp = data.hp;
   e.alive = true;
   e.targetX = x;
-  e.timer = data.behavior === 'chaser' ? 1.2 : data.interval * 0.5;
+  e.timer = data.behavior === 'chaser' || data.behavior === 'thrower' ? 1.2 : data.interval * 0.5;
   e.warn = data.behavior === 'dasher' ? data.warnTime : 0;
   e.phase = 'enter';
   e.stayLeft = data.stayTime;
   e.hitFlash = 0;
   e.stun = 0;
+  e.windup = 0;
+  e.thrown = 0;
   e.age = 0;
 }
 
@@ -125,7 +141,8 @@ export function updateEnemy(e: Enemy, dt: number, ctx: EnemyContext): void {
         if (e.timer <= 0) {
           e.timer = d.interval;
           // 説教ビーム：予告してから、上司の真下に縦一直線
-          ctx.shots.spawnBeam(e.x, e.y + d.size.h / 2, 30, d.warnTime, 0.5);
+          ctx.shots.spawnBeam(e.x, e.y + d.size.h / 2, 30, d.warnTime, 0.5, d.id);
+          ctx.onAttack?.(e);
         }
         e.stayLeft -= dt;
         if (e.stayLeft <= 0) e.phase = 'leave';
@@ -155,7 +172,47 @@ export function updateEnemy(e: Enemy, dt: number, ctx: EnemyContext): void {
         const vy = 190;
         const t = (ctx.playerY - e.y) / vy;
         const vx = Math.max(-80, Math.min(80, (ctx.playerX - e.x) / t));
-        ctx.shots.spawnPaper(e.x, e.y + d.size.h / 2, vx, vy);
+        ctx.shots.spawnPaper(e.x, e.y + d.size.h / 2, vx, vy, d.id);
+      }
+      break;
+    }
+    case 'thrower': {
+      if (e.phase === 'enter') {
+        e.y += (ctx.scrollSpeed + d.extraFallSpeed) * dt;
+        if (e.y >= ctx.hoverY - 20) {
+          e.y = ctx.hoverY - 20;
+          e.phase = 'stay';
+        }
+      } else if (e.phase === 'stay') {
+        e.targetX = clampX(ctx.playerX, d.size.w / 2);
+        moveToward(e, d.sideSpeed * dt);
+        e.timer -= dt;
+        e.windup = e.timer <= d.warnTime ? d.warnTime - Math.max(0, e.timer) : 0;
+        if (e.timer <= 0) {
+          e.timer = d.interval;
+          e.windup = 0;
+          e.thrown++;
+          // 真ん中の束はプレイヤーの方へ少し寄せる。左右の束との間は BUNDLE_SPREAD × 時間だけ空く
+          const t = Math.max(0.5, (ctx.playerY - e.y) / BUNDLE_SPEED);
+          const aim = Math.max(-50, Math.min(50, (ctx.playerX - e.x) / t));
+          for (const k of [-1, 0, 1]) ctx.shots.spawnBundle(e.x, e.y + d.size.h / 2, aim + k * BUNDLE_SPREAD, BUNDLE_SPEED, 0, d.id);
+          ctx.onAttack?.(e);
+        }
+        e.stayLeft -= dt;
+        if (e.stayLeft <= 0) e.phase = 'leave';
+      } else {
+        e.windup = 0;
+        e.y -= 220 * dt;
+        if (e.y < -d.size.h) e.alive = false;
+      }
+      break;
+    }
+    case 'grabber': {
+      // とぼとぼ近づいてくる。プレイヤーの近くでは横に寄らない（避けられるように）
+      e.y += (ctx.scrollSpeed + d.extraFallSpeed) * dt;
+      if (e.y < ctx.playerY - GRABBER_STOP_STEERING) {
+        e.targetX = clampX(ctx.playerX, d.size.w / 2);
+        moveToward(e, d.sideSpeed * dt);
       }
       break;
     }

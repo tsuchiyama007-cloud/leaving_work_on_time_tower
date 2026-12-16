@@ -24,6 +24,12 @@ export const ACHIEVEMENTS: AchievementData[] = [
   { id: 'coins1000', name: '交通費の鬼', description: 'コインを合計 1000 枚集める', reward: 100, title: 'accountant' },
   { id: 'plays30', name: '皆勤賞', description: '30 回出社する', reward: 100, title: 'diligent' },
   { id: 'dailyClear', name: '本日の業務完了', description: 'デイリーチャレンジをクリアする', reward: 100 },
+  // ---- 人物（リアクション素材・キャラクターイベント）
+  { id: 'bossYelled10', name: '説教慣れ', description: '上司に合計 10 回怒鳴られる（説教ビーム）', reward: 100 },
+  { id: 'managerDodge', name: '書類よけの達人', description: '部長の書類攻撃を、一度も当たらずに回避する', reward: 100 },
+  { id: 'coworkerBetrayed', name: '人間不信', description: '同僚に裏切られる', reward: 50 },
+  { id: 'clientCalls10', name: '電話番', description: '取引先の電話攻撃を合計 10 回受ける（電話イベント・飛び交う電話）', reward: 100 },
+  { id: 'lastTrainDown', name: '始発まで待て', description: '終電を逃した上司を撃破する', reward: 100 },
 ];
 
 export function achievementById(id: string): AchievementData | undefined {

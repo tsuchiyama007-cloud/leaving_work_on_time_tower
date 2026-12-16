@@ -28,6 +28,8 @@ export interface RunResult {
   stats: RunStats;
   /** ISO 8601 形式の日時。 */
   playedAt: string;
+  /** このプレイで見たレア演出（表示側で抽選するので、ロジックの結果とは別。図鑑の登録用）。 */
+  reactionsSeen?: string[];
 }
 
 /** 実績・図鑑・報酬の計算に使う、1プレイの細かい記録。 */
@@ -47,6 +49,8 @@ export interface RunStats {
   encountered: string[];
   /** 進んだ割合（0〜1）。 */
   progress: number;
+  /** 人物ごとの出来事の回数（'boss.yell'・'coworker.betray' など。遭遇記録・実績用）。 */
+  charEvents: Record<string, number>;
 }
 
 /** クリアボーナス（仮。SPEC_NOTES.md 参照）。 */

@@ -1,12 +1,13 @@
 import { createAudioPlayer, setAudioModeAsync, type AudioPlayer } from 'expo-audio';
 import type { GameEvent } from '../game/types';
+import type { SoundId } from './soundIds';
 
 /**
  * 効果音（AudioManager）。仮の効果音（合成した WAV）を使っている。差し替えるときは assets/sounds/ のファイルを置き換える。
  * - サウンドのオン・オフは setSoundEnabled で切り替える（ホーム画面・一時停止画面のボタン）
  * - ゲームの出来事（GameEvent）から鳴らす音を決める
  */
-const SOURCES = {
+const SOURCES: Record<SoundId, number> = {
   hit: require('../../assets/sounds/hit.wav'),
   defeat: require('../../assets/sounds/defeat.wav'),
   damage: require('../../assets/sounds/damage.wav'),
@@ -17,11 +18,12 @@ const SOURCES = {
   clear: require('../../assets/sounds/clear.wav'),
   gameover: require('../../assets/sounds/gameover.wav'),
   boss: require('../../assets/sounds/boss.wav'),
-} as const;
+  reaction: require('../../assets/sounds/reaction.wav'),
+};
 
-export type SoundId = keyof typeof SOURCES;
+export type { SoundId };
 
-const VOLUME: Partial<Record<SoundId, number>> = { hit: 0.35, item: 0.7, warning: 0.8 };
+const VOLUME: Partial<Record<SoundId, number>> = { hit: 0.35, item: 0.7, warning: 0.8, reaction: 0.9 };
 /** 同じ音を続けて鳴らす最短間隔（秒）。連射で音が鳴りっぱなしにならないように。 */
 const MIN_INTERVAL: Partial<Record<SoundId, number>> = { hit: 0.09, item: 0.06 };
 

@@ -4,7 +4,7 @@ import type { EventId, GoalId, RouteType, TemplateEntry } from '../data/types';
  * 生成バージョン。生成ロジックやセクションデータを変えて配置が変わるときは上げる。
  * （同じシード・同じ生成バージョンなら同じステージになる。GAME_SPEC 9.2）
  */
-export const GENERATOR_VERSION = 'gen-2.1';
+export const GENERATOR_VERSION = 'gen-3.0';
 
 /** 1プレイのステージを決める入力（GAME_SPEC 17.4）。保存・ランキング送信にもこの形を使う。 */
 export interface StageSeedData {

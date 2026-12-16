@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AppState, BackHandler, Platform, Pressable, StyleSheet, Text, View, type LayoutChangeEvent } from 'react-native';
 import { vibrateForEvents } from '../audio/haptics';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { playForEvents, isSoundEnabled } from '../audio/sound';
+import { playForEvents, isSoundEnabled, playSound } from '../audio/sound';
 import { CHARACTERS } from '../data/characters';
 import { skinById, defaultSkinFor } from '../data/skins';
 import { FIXED_DT, WORLD_WIDTH, worldHeightFor } from '../game/config';
@@ -16,6 +16,8 @@ import { TouchInput } from '../input/TouchInput';
 import { drawWorld, type PlayerLook } from '../render/draw';
 import { Effects } from '../render/effects';
 import { GameView, type GameViewHandle } from '../render/GameView';
+import { ReactionOverlay } from '../render/ReactionOverlay';
+import { ReactionDirector, type ActiveReaction } from '../reaction/director';
 import { BigButton } from '../ui/BigButton';
 import { THEME } from '../ui/theme';
 
@@ -84,6 +86,8 @@ export function GameScreen({ seedData, characterId, skinId, sensitivity, showFps
   const viewRef = useRef<GameViewHandle>(null);
   const input = useMemo(() => new TouchInput(), []);
   const fx = useMemo(() => new Effects(), []);
+  const director = useMemo(() => new ReactionDirector(), []);
+  const [reaction, setReaction] = useState<ActiveReaction | null>(null);
   const finishedRef = useRef(false);
   const look = useMemo<PlayerLook>(() => {
     const skin = skinById(skinId) ?? defaultSkinFor(characterId);
@@ -221,15 +225,34 @@ export function GameScreen({ seedData, characterId, skinId, sensitivity, showFps
       const paused = world.state === 'Paused';
 
       if (!paused) {
-        acc += dt;
+        director.update(dt);
+        if (director.freezeLeft > 0) {
+          // リアクション演出で一時的に止めている（入力は捨てる。止まっている間に溜まった操作で飛ばないように）
+          input.consume();
+          acc = 0;
+        } else {
+          acc += dt;
+        }
         let steps = 0;
         while (acc >= FIXED_DT && steps < MAX_STEPS_PER_FRAME) {
           world.step(FIXED_DT, input.consume());
           fx.handle(world.events);
           playForEvents(world.events);
           vibrateForEvents(world.events);
+          const started = director.handle(world.events, {
+            oniOnScreen: world.enemies.items.some((e) => e.alive && e.data.id === 'oniBoss'),
+          });
+          if (started) {
+            if (started.def.sound) playSound(started.def.sound);
+            fx.shake = Math.max(fx.shake, started.def.shake);
+            setReaction(started);
+          }
           acc -= FIXED_DT;
           steps++;
+          if (director.freezeLeft > 0) {
+            acc = 0;
+            break;
+          }
         }
         if (steps === MAX_STEPS_PER_FRAME) acc = 0;
         fx.update(dt);
@@ -275,13 +298,13 @@ export function GameScreen({ seedData, characterId, skinId, sensitivity, showFps
         if (endTimer >= FINISH_DELAY && world.result) {
           finishedRef.current = true;
           input.reset();
-          onFinish(world.result);
+          onFinish({ ...world.result, reactionsSeen: [...director.seenRare] });
         }
       }
     };
     raf = requestAnimationFrame(frame);
     return () => cancelAnimationFrame(raf);
-  }, [world, layout, input, fx, onFinish, showHint, look, showFps]);
+  }, [world, layout, input, fx, director, onFinish, showHint, look, showFps]);
 
   const paused = hud?.state === 'Paused';
   const ended = hud?.state === 'Cleared' || hud?.state === 'GameOver';
@@ -295,6 +318,17 @@ export function GameScreen({ seedData, characterId, skinId, sensitivity, showFps
       )}
 
       <InputLayer input={input} />
+
+      {/* リアクション演出（タッチは通す。HUD とボタンはこの上に出す） */}
+      {size && (
+        <ReactionOverlay
+          reaction={reaction}
+          width={size.w}
+          height={size.h}
+          insetTop={insets.top + 70}
+          insetBottom={Math.max(insets.bottom, 12) + 40}
+        />
+      )}
 
       {/* ここから下は表示だけ（タッチは下の入力レイヤーへ通す） */}
       {hud && (

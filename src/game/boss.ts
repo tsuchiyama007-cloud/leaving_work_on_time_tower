@@ -101,7 +101,7 @@ export class PresidentBoss {
       }
       for (let i = 0; i < lanes; i++) {
         if (free.has(i)) continue;
-        this.shots.spawnRain(laneW * (i + 0.5), 260, warn);
+        this.shots.spawnRain(laneW * (i + 0.5), 260, warn).owner = 'president';
         this.marks.push(laneW * (i + 0.5));
       }
     } else if (this.attack === 'beam') {
@@ -111,13 +111,13 @@ export class PresidentBoss {
       if (Math.abs(other - xs[0]) < 110) other = xs[0] < WORLD_WIDTH / 2 ? xs[0] + 150 : xs[0] - 150;
       xs.push(clampX(other));
       for (const x of xs.slice(0, PRESIDENT.beamCount)) {
-        this.shots.spawnBeam(x, this.y + 30, PRESIDENT.beamWidth, warn, PRESIDENT.beamTime);
+        this.shots.spawnBeam(x, this.y + 30, PRESIDENT.beamWidth, warn, PRESIDENT.beamTime, 'president');
         this.marks.push(x);
       }
     } else {
       // 机の突進：プレイヤーの位置めがけて、机が落ちてくる
       const x = clampX(playerX);
-      this.shots.spawnDesk(x, this.y + 40, PRESIDENT.deskSpeed, warn);
+      this.shots.spawnDesk(x, this.y + 40, PRESIDENT.deskSpeed, warn).owner = 'president';
       this.marks.push(x);
     }
   }

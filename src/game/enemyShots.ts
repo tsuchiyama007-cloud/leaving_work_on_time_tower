@@ -4,7 +4,7 @@ import { Pool } from './pool';
  * 敵の攻撃（紙弾・説教ビーム・社長の書類の雨・机の突進・窓の外の飛来物）。
  * どれも warn（予告）中は当たり判定がなく、予告の表示だけ出る。
  */
-export type ShotKind = 'paper' | 'beam' | 'rain' | 'desk' | 'bird';
+export type ShotKind = 'paper' | 'beam' | 'rain' | 'desk' | 'bird' | 'bundle';
 
 export interface Shot {
   kind: ShotKind;
@@ -20,6 +20,8 @@ export interface Shot {
   life: number;
   alive: boolean;
   age: number;
+  /** 撃った敵の id（'oniBoss'・'bucho'・'president' など。表示と記録に使う）。 */
+  owner: string;
 }
 
 export class EnemyShots {
@@ -35,6 +37,7 @@ export class EnemyShots {
     life: 0,
     alive: false,
     age: 0,
+    owner: '',
   }));
 
   /** ワールドの高さ（ビームの長さに使う）。 */
@@ -57,17 +60,29 @@ export class EnemyShots {
     s.life = life;
     s.alive = true;
     s.age = 0;
+    s.owner = '';
     return s;
   }
 
-  spawnPaper(x: number, y: number, vx: number, vy: number): Shot {
-    return this.spawn('paper', x, y, vx, vy, 14, 14, 0, 0);
+  spawnPaper(x: number, y: number, vx: number, vy: number, owner = ''): Shot {
+    const s = this.spawn('paper', x, y, vx, vy, 14, 14, 0, 0);
+    s.owner = owner;
+    return s;
+  }
+
+  /** 部長の書類の束（紙弾より大きく、予告の間は当たらない）。 */
+  spawnBundle(x: number, y: number, vx: number, vy: number, warn: number, owner: string): Shot {
+    const s = this.spawn('bundle', x, y, vx, vy, 22, 18, warn, 0);
+    s.owner = owner;
+    return s;
   }
 
   /** 縦一直線のビーム。top から画面下端まで。 */
-  spawnBeam(x: number, top: number, w: number, warn: number, life: number): Shot {
+  spawnBeam(x: number, top: number, w: number, warn: number, life: number, owner = ''): Shot {
     const h = this.worldHeight - top + 20;
-    return this.spawn('beam', x, top + h / 2, 0, 0, w, h, warn, life);
+    const s = this.spawn('beam', x, top + h / 2, 0, 0, w, h, warn, life);
+    s.owner = owner;
+    return s;
   }
 
   /** 上から落ちてくる書類（予告の位置表示つき）。 */

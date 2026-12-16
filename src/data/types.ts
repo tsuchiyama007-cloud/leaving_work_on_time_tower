@@ -66,8 +66,10 @@ export interface WeaponData {
  * - chaser ：画面上部に留まってプレイヤーを追い、予告してから説教ビームを撃つ。時間が来たら上へ帰る（鬼上司）
  * - dasher ：画面端で予告してから、横から突進する（飛び交う電話）
  * - turret ：下りながら、プレイヤーの方へ紙弾を撃つ（暴走コピー機）
+ * - thrower：画面上部に留まり、扇形に広がる書類の束を投げる。時間が来たら上へ帰る（部長）
+ * - grabber：ゆっくり近づいてくる。触れるとダメージはないが、しばらく捕まって動けなくなる（終電を逃した上司）
  */
-export type EnemyBehavior = 'blocker' | 'chaser' | 'dasher' | 'turret';
+export type EnemyBehavior = 'blocker' | 'chaser' | 'dasher' | 'turret' | 'thrower' | 'grabber';
 
 export interface EnemyData {
   id: string;
@@ -90,6 +92,8 @@ export interface EnemyData {
   score: number;
   /** 触れたときの残業ゲージ追加量（GAME_SPEC 8.2）。 */
   overtimeOnHit: number;
+  /** grabber：捕まって動けない時間（秒）。 */
+  grabTime?: number;
 }
 
 /**
@@ -145,7 +149,7 @@ export interface ItemData {
   weight: number;
 }
 
-export type EventId = 'meeting' | 'phoneCall' | 'suddenWork' | 'bossCall' | 'paidLeaveDenied' | 'chime';
+export type EventId = 'meeting' | 'phoneCall' | 'suddenWork' | 'bossCall' | 'paidLeaveDenied' | 'chime' | 'coworker' | 'clientCall';
 
 export interface EventData {
   id: EventId;

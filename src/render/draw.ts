@@ -322,6 +322,47 @@ function drawEnemyBody(p: Painter, world: GameWorld, e: Enemy, time: number): vo
       p.circle(e.x + w / 2 - 10, top + 24, 4, e.timer < 0.3 ? '#ef4444' : C.copierLight);
       break;
     }
+    case 'bucho': {
+      // 部長：メガネ・グレーのスーツ・小脇に書類の束。投げる前は束を振り上げる
+      p.circle(e.x, e.y + h / 2 - 2, w * 0.45, COLORS.shadow);
+      p.roundRect(e.x - w / 2, top + 22, w, h - 22, 10, flash ? COLORS.flashHit : '#6b7280');
+      p.rect(e.x - 4, top + 22, 8, 18, COLORS.shirt);
+      p.rect(e.x - 2, top + 24, 4, 14, '#7c3aed');
+      p.circle(e.x, top + 13, 14, flash ? COLORS.flashHit : COLORS.skin);
+      p.rect(e.x - 14, top - 1, 28, 6, '#374151');
+      p.rect(e.x - 11, top + 10, 9, 5, '#111827');
+      p.rect(e.x + 2, top + 10, 9, 5, '#111827');
+      const lift = e.windup > 0 ? Math.min(1, e.windup / Math.max(0.01, d.warnTime)) : 0;
+      const bx = e.x + w / 2 - 4;
+      const by = top + 34 - lift * 34;
+      p.rect(bx - 2, by - 2, 22, 18, '#ffffff');
+      p.rect(bx, by + 3, 18, 2, COLORS.paperLine);
+      p.rect(bx, by + 8, 18, 2, COLORS.paperLine);
+      if (lift > 0 && Math.floor(time * 12) % 2 === 0) p.rect(e.x - 3, top - 16, 6, 10, '#dc2626');
+      break;
+    }
+    case 'lastTrainBoss': {
+      // 終電を逃した上司：ぼさぼさの髪・ゆるんだネクタイ・涙。ふらふら揺れる
+      const sway = Math.sin(time * 4 + e.age) * 3;
+      p.circle(e.x, e.y + h / 2 - 2, w * 0.45, COLORS.shadow);
+      p.roundRect(e.x - w / 2 + sway, top + 20, w, h - 20, 9, flash ? COLORS.flashHit : '#334155');
+      p.rect(e.x - 4 + sway, top + 20, 8, 16, COLORS.shirt);
+      p.save();
+      p.translate(e.x + 2 + sway, top + 30);
+      p.rotate(0.5);
+      p.rect(-2, -8, 4, 14, COLORS.tie);
+      p.restore();
+      p.circle(e.x + sway, top + 12, 13, flash ? COLORS.flashHit : COLORS.skin);
+      for (let i = -2; i <= 2; i++) p.rect(e.x + sway + i * 5 - 2, top - 4 + Math.abs(i) * 2, 4, 8, COLORS.hair);
+      // 涙
+      const tear = (time * 3 + e.age) % 1;
+      p.circle(e.x - 6 + sway, top + 14 + tear * 10, 2, '#60a5fa');
+      p.circle(e.x + 6 + sway, top + 14 + ((tear + 0.5) % 1) * 10, 2, '#60a5fa');
+      // すがりつこうとする両手
+      p.rect(e.x - w / 2 - 6 + sway, top + 26 + Math.sin(time * 8) * 3, 8, 6, COLORS.skin);
+      p.rect(e.x + w / 2 - 2 + sway, top + 26 - Math.sin(time * 8) * 3, 8, 6, COLORS.skin);
+      break;
+    }
     default:
       p.rect(e.x - w / 2, top, w, h, COLORS.warn);
   }
@@ -501,6 +542,17 @@ function drawShot(p: Painter, world: GameWorld, s: Shot, time: number): void {
       p.rect(s.x + s.w / 2 - 12, s.y - s.h / 2 + 10, 6, s.h - 10, COLORS.deskLeg);
       p.roundRect(s.x - s.w / 2, s.y - s.h / 2, s.w, 14, 3, COLORS.deskTop);
       return;
+    case 'bundle':
+      // 部長の書類の束：くるくる回る紙の束
+      p.save();
+      p.translate(s.x, s.y);
+      p.rotate(s.age * 6);
+      p.rect(-s.w / 2 - 1, -s.h / 2 - 1, s.w + 2, s.h + 2, '#9ca3af');
+      p.rect(-s.w / 2, -s.h / 2, s.w, s.h, COLORS.paper);
+      p.rect(-s.w / 2 + 3, -4, s.w - 6, 2, COLORS.paperLine);
+      p.rect(-s.w / 2 + 3, 1, s.w - 6, 2, COLORS.paperLine);
+      p.restore();
+      return;
     case 'bird':
       if (s.warn > 0) {
         drawSideWarning(p, world, s.vx > 0, s.y, time);
@@ -597,6 +649,22 @@ function drawPlayer(p: Painter, world: GameWorld, time: number, escaping: boolea
     p.circle(x, y + sh / 2 - 2, sw * 0.45, COLORS.shadow);
   }
   drawCharacterBody(p, x, top, sw, sh, look, Math.sin(time * 18) * 3);
+  // 取引先からの電話中：頭の上で電話が鳴っている（動きが遅い）
+  if (world.eventSystem.isActive('clientCall')) {
+    p.save();
+    p.translate(x + 16, top - 10);
+    p.rotate(Math.sin(time * 40) * 0.3);
+    p.roundRect(-9, -6, 18, 12, 3, C.phone);
+    p.roundRect(-6, -3, 12, 6, 2, C.phoneScreen);
+    p.restore();
+  }
+  // 終電上司に捕まっている：足元にすがりつく腕と、焦りの汗
+  if (world.grabLeft > 0) {
+    p.rect(x - sw / 2 - 6, y + sh / 2 - 12, sw + 12, 8, COLORS.skin);
+    p.rect(x - sw / 2 - 8, y + sh / 2 - 14, 10, 12, '#334155');
+    p.rect(x + sw / 2 - 2, y + sh / 2 - 14, 10, 12, '#334155');
+    if (Math.floor(time * 8) % 2 === 0) p.circle(x + sw / 2 + 4, top + 6, 3, '#60a5fa');
+  }
   // 持っているパラシュート
   if (!escaping && world.goal.hasParachute) p.roundRect(x - 8, top + 30, 16, 16, 4, C.parachute);
   // シールド社員証
