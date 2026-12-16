@@ -67,7 +67,7 @@ export function botInput(w: GameWorld): InputFrame {
       if (s.warn < 1.3) threats.push({ x: s.x, half: s.w / 2 + 6, t: s.warn });
       continue;
     }
-    addFalling(s.x, s.y, s.w / 2 + 6, s.h / 2, s.vy, s.vx, s.warn);
+    addFalling(s.x, s.y, s.w / 2 + (s.kind === 'desk' ? 16 : 6), s.h / 2, s.vy, s.vx, s.warn);
   }
 
   // 向かいたい場所：ゴール目標・パラシュート・社長の真下・回復

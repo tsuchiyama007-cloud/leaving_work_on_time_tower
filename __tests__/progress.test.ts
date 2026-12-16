@@ -45,6 +45,7 @@ function result(partial: Partial<RunResult> = {}, stats: Partial<RunResult['stat
       abilityUses: 1,
       encountered: ['enemy:salesman', 'obstacle:paperPileSmall', 'goal:timecard'],
       progress: 1,
+      charEvents: {},
       ...stats,
     },
   };
