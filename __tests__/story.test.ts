@@ -33,3 +33,49 @@ test('チュートリアルの各ページに、ナレーションと素材が�
     for (const r of p.rows) expect(r.name).toBeTruthy();
   }
 });
+
+test('敵・障害物・アイテムの説明には、プレイ中の見た目が添えてあり、どれも実在するデータを指している', () => {
+  const { ENEMIES } = require('../src/data/enemies');
+  const { OBSTACLES } = require('../src/data/obstacles');
+  const { ITEMS } = require('../src/data/items');
+  const { drawPreview, previewSize } = require('../src/render/draw');
+  const table: Record<string, Record<string, unknown>> = { enemy: ENEMIES, obstacle: OBSTACLES, item: ITEMS };
+  for (const id of ['enemies', 'obstacles', 'items'] as const) {
+    const page = TUTORIAL.find((p) => p.id === id)!;
+    const rows = page.rows.filter((r) => r.name !== '予告');
+    expect(rows.every((r) => r.sprite)).toBe(true);
+  }
+  // 見本を描くと、範囲の中に何かしら描かれる（エラーにならない）
+  for (const p of TUTORIAL) {
+    for (const r of p.rows) {
+      if (!r.sprite) continue;
+      expect(table[r.sprite.kind][r.sprite.id]).toBeDefined();
+      const { w, h } = previewSize(r.sprite);
+      let n = 0;
+      let outside = 0;
+      // 平行移動だけ追いかける（回転は無視。余裕を持たせて確かめる）
+      let ox = 0;
+      let oy = 0;
+      const stack: [number, number][] = [];
+      const mark = (x: number, y: number) => {
+        n++;
+        if (x + ox < -30 || y + oy < -30 || x + ox > w + 30 || y + oy > h + 30) outside++;
+      };
+      const painter = {
+        rect: (x: number, y: number) => mark(x, y),
+        roundRect: (x: number, y: number) => mark(x, y),
+        circle: (x: number, y: number) => mark(x, y),
+        save: () => stack.push([ox, oy]),
+        restore: () => ([ox, oy] = stack.pop() ?? [0, 0]),
+        translate: (x: number, y: number) => {
+          ox += x;
+          oy += y;
+        },
+        rotate() {},
+      };
+      drawPreview(painter, r.sprite, 0.5);
+      expect(n).toBeGreaterThan(0);
+      expect(outside).toBe(0);
+    }
+  }
+});
