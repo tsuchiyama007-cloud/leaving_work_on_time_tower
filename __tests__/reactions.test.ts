@@ -7,7 +7,7 @@ import { RARE_REACTIONS, REACTION_TIMING, REACTIONS, type ReactionDef } from '..
 import type { GameEvent } from '../src/game/types';
 import { ART } from '../src/generated/artManifest';
 import { applyRunResult } from '../src/meta/progress';
-import { ReactionDirector } from '../src/reaction/director';
+import { ReactionDirector, reactionDuration } from '../src/reaction/director';
 import { createDefaultSave, migrate } from '../src/save/saveData';
 import { makeWorld, run, startPlaying } from './helpers';
 
@@ -49,13 +49,21 @@ describe('素材とデータ', () => {
     expect(out).toMatch(/最新/);
   });
 
-  test('表示時間は 0.3〜0.8 秒、ゲームを止める時間も 0.8 秒以内', () => {
+  test('中央に大きく出すのは 0.3〜0.8 秒。全体はセリフを読める長さで、長くても 2.6 秒。ゲームを止めるのは 0.8 秒以内', () => {
     for (const r of REACTIONS) {
-      expect(r.duration * REACTION_TIMING.durationScale).toBeGreaterThanOrEqual(0.3);
-      expect(r.duration * REACTION_TIMING.durationScale).toBeLessThanOrEqual(0.8);
+      expect(r.duration).toBeGreaterThanOrEqual(0.3);
+      expect(r.duration).toBeLessThanOrEqual(0.8);
       expect(r.pause).toBeLessThanOrEqual(0.8);
       expect(r.lines.length).toBeGreaterThan(0);
+      for (const l of r.lines) {
+        const d = reactionDuration(r.duration, l.text);
+        // 1秒あたり 13 文字くらいで読める長さ以上（上限に当たる長いセリフを除く）
+        expect(d).toBeGreaterThanOrEqual(Math.min(REACTION_TIMING.maxDuration, [...l.text].length / 13 + 0.6) - 1e-9);
+        expect(d).toBeLessThanOrEqual(REACTION_TIMING.maxDuration);
+      }
     }
+    // 短いセリフでも 1 秒以上は出る（読む前に消えない）
+    expect(reactionDuration(0.5, 'な、なにぃ！？')).toBeGreaterThanOrEqual(1.2);
   });
 
   test('レア演出・珍しいセリフは、すべて図鑑の「レア演出」に載っている', () => {
@@ -74,7 +82,7 @@ describe('ReactionDirector', () => {
     const d = new ReactionDirector([def({ id: 'a', ids: ['x'] }), def({ id: 'b', ids: ['y'] })], always);
     expect(d.handle([ev('enemyAppeared', 'x')], ctx)?.def.id).toBe('a');
     expect(d.handle([ev('enemyAppeared', 'y')], ctx)).toBeNull();
-    d.update(0.6); // a が終わる
+    d.update(reactionDuration(0.5, 'a') + 0.01); // a が終わる
     expect(d.current).toBeNull();
     expect(d.handle([ev('enemyAppeared', 'y')], ctx)).toBeNull(); // 間隔のうち
     d.update(REACTION_TIMING.globalGap + 0.01);
@@ -84,7 +92,7 @@ describe('ReactionDirector', () => {
   test('同じ演出はクールタイムの間は出ない', () => {
     const d = new ReactionDirector([def({ id: 'a', cooldown: 5 })], always);
     expect(d.handle([ev('enemyAppeared')], ctx)).not.toBeNull();
-    d.update(0.5);
+    d.update(reactionDuration(0.5, 'a') + 0.01);
     d.update(REACTION_TIMING.globalGap);
     expect(d.handle([ev('enemyAppeared')], ctx)).toBeNull();
     d.update(5);
