@@ -48,12 +48,13 @@ jobs:
             echo "::error::API トークンに D1 の権限がありません。Cloudflare → My Profile → API Tokens で、このトークンを開き、Account policy の鉛筆アイコンから「D1 Write」（画面によっては D1 / Edit）を追加して Update token で保存してから、もう一度実行してください（トークンの値は変わりません）。"
             exit 1
           fi
-          npx wrangler d1 info teiji-tower --json > info.json 2>/dev/null || true
-          ID=$(node -e "try{const j=require('./info.json');console.log(j.uuid||j.database_id||'')}catch{console.log('')}")
-          if [ -z "$ID" ]; then ID=$(grep -oE '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}' create.log | head -1); fi
+          # すでにある場合（2回目以降の実行）も、一覧から ID を探して表示する
+          npx wrangler d1 list --json > list.json 2>/dev/null || true
+          ID=$(node -e "try{const l=require('./list.json');const d=(Array.isArray(l)?l:l.result||[]).find(x=>x.name==='teiji-tower');console.log(d?(d.uuid||d.database_id||''):'')}catch{console.log('')}")
+          if [ -z "$ID" ]; then ID=$( (grep -oE '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}' create.log || true) | head -1); fi
           if [ -z "$ID" ]; then echo "::error::データベース ID を取得できませんでした。ログを確認してください"; exit 1; fi
           {
-            echo "## D1 データベースの準備ができました"
+            if grep -q "already exists" create.log; then echo "## D1 データベースはすでにあります（前回の実行で作成済み）"; else echo "## D1 データベースの準備ができました"; fi
             echo ""
             echo "次の値を、リポジトリの Variables に **D1_DATABASE_ID** として登録してください。"
             echo ""
