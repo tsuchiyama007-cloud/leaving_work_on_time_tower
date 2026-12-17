@@ -6,6 +6,7 @@ import { TUTORIAL, type TutorialPage } from '../data/tutorial';
 import { ART } from '../generated/artManifest';
 import TIMELINE from '../generated/storyTimeline.json';
 import { HeroFigure } from '../ui/HeroFigure';
+import { SpritePreview } from '../ui/SpritePreview';
 import { THEME } from '../ui/theme';
 
 /**
@@ -107,7 +108,7 @@ function StoryMovie({ soundOn, onEnd }: { soundOn: boolean; onEnd: () => void })
       {/* 映画のような上下の黒帯 */}
       <View style={[styles.letterbox, { top: 0, height: bar + insets.top * 0.5 }]} />
       <View style={[styles.letterbox, { bottom: 0, height: bar + insets.bottom * 0.5 }]} />
-      {slide && (
+      {slide && !(slide.id === 'resolve' && ART['Effects/Background/hero_resolve']) && (
         <View style={[styles.subtitleRow, { bottom: bar + insets.bottom * 0.5 + 14 }]} pointerEvents="none">
           <Text style={[styles.subtitle, slide.voice === 'hero' && styles.subtitleHero, { opacity: Math.min(1, lt / 0.25) }]} testID="story-subtitle">
             {slide.text}
@@ -197,16 +198,34 @@ function Scene({ id, p, lt, W, H }: { id: Slide['id']; p: number; lt: number; W:
           </View>
         </View>
       );
-    case 'resolve':
+    case 'resolve': {
+      // 主人公の決意（利用者の素材）。文字が画像に入っているので、横が切れないよう幅に合わせて置く。
+      // 余った上下は、同じ画像をぼかしたように暗く大きく敷き、集中線を重ねる
+      const img = 'Effects/Background/hero_resolve';
+      const a = ART[img];
+      const zoom = 1 + ease * 0.03; // 右端の「！」が切れない程度に
+      const w = W * zoom;
+      const h = a ? (w * a.h) / a.w : W;
       return (
-        <View style={[StyleSheet.absoluteFill, { backgroundColor: '#3b0d0d' }]}>
-          <Burst W={W} H={H} t={lt * 3} cy={H * 0.45} size={Math.max(W, H) * 1.4} />
-          <View style={{ position: 'absolute', left: W / 2 - 70 * 0.7 + shake(lt, 8), top: H * 0.45 - 70 }}>
-            <HeroFigure size={140 + ease * 20} />
-          </View>
+        <View style={[StyleSheet.absoluteFill, { backgroundColor: '#1a0505' }]}>
+          <Cover img={img} W={W} H={H} scale={1.25} opacity={0.35} />
+          <View style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(60,0,0,0.45)' }]} />
+          <Burst W={W} H={H} t={lt * 3} cy={H * 0.48} size={Math.max(W, H) * 1.4} opacity={0.55} />
+          {a ? (
+            <Image
+              source={a.source}
+              style={{ position: 'absolute', width: w, height: h, left: (W - w) / 2 + shake(lt, 8), top: H * 0.48 - h / 2 }}
+              testID="story-resolve-image"
+            />
+          ) : (
+            <View style={{ position: 'absolute', left: W / 2 - 70 * 0.7, top: H * 0.45 - 70 }}>
+              <HeroFigure size={140} />
+            </View>
+          )}
           {lt < 0.15 && <View style={[StyleSheet.absoluteFill, { backgroundColor: '#fff', opacity: 1 - lt / 0.15 }]} />}
         </View>
       );
+    }
     case 'tower': {
       // ビルが縦に引き伸ばされ、どこまでも続く。カメラが上へ上へ
       const a = ART['Effects/Background/building_sky'];
@@ -340,11 +359,16 @@ function Tutorial({ soundOn, onDone, onPlay }: Props) {
             const a = r.image ? ART[r.image] : undefined;
             return (
               <View key={r.name} style={styles.row}>
-                {a && <Image source={a.source} style={{ width: (40 * a.w) / a.h, height: 40, borderRadius: 6 }} />}
+                {r.sprite && (
+                  <View style={styles.spriteBox}>
+                    <SpritePreview target={r.sprite} box={52} />
+                  </View>
+                )}
                 <View style={{ flex: 1 }}>
                   <Text style={styles.rowName}>{r.name}</Text>
                   <Text style={styles.rowText}>{r.text}</Text>
                 </View>
+                {a && <Image source={a.source} style={{ width: (40 * a.w) / a.h, height: 40, borderRadius: 6 }} />}
               </View>
             );
           })}
@@ -456,6 +480,8 @@ const styles = StyleSheet.create({
   cardTitle: { fontSize: 22, fontWeight: '900', color: THEME.text },
   cardLead: { fontSize: 14, fontWeight: '700', color: '#334155', lineHeight: 20 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: 'rgba(255,255,255,0.7)', borderRadius: 10, padding: 8 },
+  // 見本の背景はゲームの床と同じ色（プレイ中の見え方に近づける）
+  spriteBox: { width: 60, height: 60, borderRadius: 10, backgroundColor: '#e7e1d3', borderColor: '#d6cfbe', borderWidth: 2, alignItems: 'center', justifyContent: 'center' },
   rowName: { fontSize: 14, fontWeight: '900', color: THEME.text },
   rowText: { fontSize: 12, color: '#475569', lineHeight: 17 },
   nav: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 14, paddingTop: 8, gap: 10 },

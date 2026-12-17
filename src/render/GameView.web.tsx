@@ -24,6 +24,9 @@ export function GameView({ width, height, scale, ref }: Props) {
       render(draw) {
         const ctx = canvasRef.current?.getContext('2d');
         if (!ctx) return;
+        // 前のフレームを消す（ゲームは背景で塗りつぶすが、チュートリアルの見本は透明の上に描くため）
+        ctx.setTransform(1, 0, 0, 1, 0, 0);
+        ctx.clearRect(0, 0, ctx.canvas.width, ctx.canvas.height);
         ctx.setTransform(dpr * scale, 0, 0, dpr * scale, 0, 0);
         painter.ctx = ctx;
         draw(painter);

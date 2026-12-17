@@ -26,6 +26,7 @@ export const ART: Record<string, ArtAsset> = {
   'Characters/President/president_shout': { source: require('../../assets/art/Characters/President/president_shout.png'), w: 195, h: 302 },
   'Characters/President/president_stern': { source: require('../../assets/art/Characters/President/president_stern.png'), w: 188, h: 295 },
   'Effects/Background/building_sky': { source: require('../../assets/art/Effects/Background/building_sky.png'), w: 172, h: 240 },
+  'Effects/Background/hero_resolve': { source: require('../../assets/art/Effects/Background/hero_resolve.jpg'), w: 900, h: 961 },
   'Effects/Background/office_papers': { source: require('../../assets/art/Effects/Background/office_papers.png'), w: 170, h: 240 },
   'Effects/Impact/impact_burst': { source: require('../../assets/art/Effects/Impact/impact_burst.png'), w: 512, h: 512 },
   'UI/Items/alarm_clock': { source: require('../../assets/art/UI/Items/alarm_clock.png'), w: 142, h: 195 },

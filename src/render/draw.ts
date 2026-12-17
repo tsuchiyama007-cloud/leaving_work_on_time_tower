@@ -1,7 +1,12 @@
 import { PRESIDENT } from '../data/boss';
 import { MEETING_BOUNDS } from '../data/events';
 import type { RouteType } from '../data/types';
-import type { Enemy } from '../game/enemies';
+import { ENEMIES } from '../data/enemies';
+import { ITEMS } from '../data/items';
+import { OBSTACLES } from '../data/obstacles';
+import { createEnemy, initEnemy, type Enemy } from '../game/enemies';
+import { createItem, initItem } from '../game/items';
+import { createObstacle, initObstacle } from '../game/obstacles';
 import type { Shot } from '../game/enemyShots';
 import type { Item } from '../game/items';
 import type { Obstacle } from '../game/obstacles';
@@ -752,4 +757,66 @@ function drawPaper(p: Painter, x: number, y: number, age: number, power: boolean
   p.rect(-4, -4, 8, 1.5, COLORS.paperLine);
   p.rect(-4, 0, 8, 1.5, COLORS.paperLine);
   p.restore();
+}
+
+// ------------------------------------------------------------------ 見本（チュートリアル・図鑑用）
+
+/** プレイ中と同じ絵を1つだけ描くときの対象。 */
+export interface PreviewTarget {
+  kind: 'enemy' | 'obstacle' | 'item';
+  id: string;
+}
+
+/** 見本の大きさ（ワールド座標）。 */
+export function previewSize(t: PreviewTarget): { w: number; h: number } {
+  if (t.kind === 'enemy') {
+    const s = ENEMIES[t.id]?.size ?? { w: 40, h: 40 };
+    // 部長は小脇の書類、終電上司は横に伸ばした手の分だけ広く
+    return { w: s.w + 24, h: s.h + 20 };
+  }
+  if (t.kind === 'obstacle') {
+    const d = OBSTACLES[t.id];
+    if (!d) return { w: 40, h: 40 };
+    if (d.id === 'electricLaser') return { w: PREVIEW_LASER_W + 20, h: 30 };
+    if (d.auraRadius) return { w: d.auraRadius * 1.2, h: d.auraRadius * 1.2 };
+    return { w: d.size.w + 8, h: d.size.h + 8 };
+  }
+  const s = ITEMS[t.id]?.size ?? { w: 30, h: 30 };
+  return { w: s.w + 16, h: s.h + 16 };
+}
+
+const PREVIEW_LASER_W = 110;
+/** 見本を描くときに使う、最小限の世界（見本の絵が参照するものだけ）。 */
+const PREVIEW_WORLD = { width: 360, height: 640, playerY: 560 } as unknown as GameWorld;
+
+/** 見本を (0,0)〜previewSize の範囲に描く。time で動きのある部分（回転・点滅）が変わる。 */
+export function drawPreview(p: Painter, t: PreviewTarget, time: number): void {
+  const { w, h } = previewSize(t);
+  const cx = w / 2;
+  const cy = h / 2;
+  if (t.kind === 'enemy') {
+    const d = ENEMIES[t.id];
+    if (!d) return;
+    const e = createEnemy();
+    initEnemy(e, d, cx, cy + 4);
+    e.warn = 0;
+    e.age = time;
+    e.phase = 'stay';
+    drawEnemyBody(p, PREVIEW_WORLD, e, time);
+  } else if (t.kind === 'obstacle') {
+    const d = OBSTACLES[t.id];
+    if (!d) return;
+    const o = createObstacle();
+    initObstacle(o, d, cx, cy, 0, d.id === 'electricLaser' ? PREVIEW_LASER_W : undefined);
+    o.warn = 0;
+    o.age = time;
+    drawObstacle(p, PREVIEW_WORLD, o, time);
+  } else {
+    const d = ITEMS[t.id];
+    if (!d) return;
+    const it = createItem();
+    initItem(it, d, cx, cy);
+    it.age = time;
+    drawItem(p, it, time);
+  }
 }

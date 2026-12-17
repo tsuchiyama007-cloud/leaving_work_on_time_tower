@@ -171,6 +171,7 @@ assets/art/UI/Icons/ Items/ Stamps/                                             
 ### あらすじ＆チュートリアル（台本・音声の作り直し）
 
 - 台本（字幕と読み上げ）：`src/data/story.json`。チュートリアルの本文と背景：`src/data/tutorial.ts`。場面の絵：`src/screens/StoryScreen.tsx` の `Scene`。
+- チュートリアルの敵・障害物・アイテムの横の絵は、ゲームと同じ描画（`src/render/draw.ts` の `drawPreview`）で描いている（`src/ui/SpritePreview.tsx`）。ゲームの絵を変えれば、チュートリアルの絵も自動で変わる。行に絵を付けるには `tutorial.ts` の `sprite`（例：`enemy('salesman')`）。
 - 台本を変えたら、音声と時刻表を作り直す：`pip install pyopenjtalk numpy`（ffmpeg も必要）のあと `python3 scripts/make-story-audio.py`。
   `assets/story/*.mp3` と `src/generated/storyTimeline.json`（場面の切り替え時刻）が書き換わる。
 - 声は Open JTalk と HTS Voice「Mei」（© 2009-2013 名古屋工業大学、CC BY 3.0）で合成し、低くして重ね、残響を付けている。クレジットは設定画面に表示している。BGM は合成音で、素材は使っていない。

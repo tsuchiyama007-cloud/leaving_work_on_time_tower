@@ -1,3 +1,4 @@
+import type { PreviewTarget } from '../render/draw';
 import { ENEMIES } from './enemies';
 import { GOALS } from './goals';
 import { ITEMS } from './items';
@@ -11,9 +12,15 @@ import { OBSTACLES } from './obstacles';
 export interface TutorialRow {
   name: string;
   text: string;
-  /** 一覧に出す顔（あれば）。 */
+  /** プレイ中の見た目（ゲームと同じ描画で、横に添える）。 */
+  sprite?: PreviewTarget;
+  /** 一覧に出すリアルな顔（あれば。見た目の右に出す）。 */
   image?: string;
 }
+
+const enemy = (id: string): PreviewTarget => ({ kind: 'enemy', id });
+const obstacle = (id: string): PreviewTarget => ({ kind: 'obstacle', id });
+const item = (id: string): PreviewTarget => ({ kind: 'item', id });
 
 export interface TutorialPage {
   /** story.json の tutorial の id と同じ（ナレーションの音声と字幕）。 */
@@ -65,12 +72,17 @@ export const TUTORIAL: TutorialPage[] = [
     title: '敵',
     lead: '書類を当てれば倒せる。体当たりされるとダメージ。',
     rows: [
-      { name: ENEMIES.salesman.name, text: 'まっすぐ降りてくる' },
-      { name: ENEMIES.phone.name, text: '横から飛んでくる（画面端の「！」が予告）' },
-      { name: ENEMIES.copier.name, text: 'こちらに向けて紙を撃つ' },
-      { name: ENEMIES.oniBoss.name, text: '上に居座り、説教ビーム（赤い帯が予告）', image: `${C}Boss/boss_angry` },
-      { name: ENEMIES.bucho.name, text: '書類の束を扇形に投げる。束の間をすり抜けろ', image: `${C}DepartmentManager/manager_shout` },
-      { name: ENEMIES.lastTrainBoss.name, text: '触れると捕まって動けない。撃って振りほどけ', image: `${C}ExhaustedBoss/exhausted_boss_crying` },
+      { name: ENEMIES.salesman.name, text: 'まっすぐ降りてくる', sprite: enemy('salesman') },
+      { name: ENEMIES.phone.name, text: '横から飛んでくる（画面端の「！」が予告）', sprite: enemy('phone') },
+      { name: ENEMIES.copier.name, text: 'こちらに向けて紙を撃つ', sprite: enemy('copier') },
+      { name: ENEMIES.oniBoss.name, text: '上に居座り、説教ビーム（赤い帯が予告）', sprite: enemy('oniBoss'), image: `${C}Boss/boss_angry` },
+      { name: ENEMIES.bucho.name, text: '書類の束を扇形に投げる。束の間をすり抜けろ', sprite: enemy('bucho'), image: `${C}DepartmentManager/manager_shout` },
+      {
+        name: ENEMIES.lastTrainBoss.name,
+        text: '触れると捕まって動けない。撃って振りほどけ',
+        sprite: enemy('lastTrainBoss'),
+        image: `${C}ExhaustedBoss/exhausted_boss_crying`,
+      },
     ],
     background: `${B}office_papers`,
     looming: `${C}Extra/chicken_costume`,
@@ -79,11 +91,15 @@ export const TUTORIAL: TutorialPage[] = [
   {
     id: 'obstacles',
     title: '障害物',
-    lead: '白い書類の山（小）と残業時計は壊せる。ほかは避けるしかない。',
+    lead: '書類の山（小）と残業時計は壊せる。ほかは避けるしかない。',
     rows: [
-      { name: `${OBSTACLES.paperPileSmall.name}・${OBSTACLES.overtimeClock.name}`, text: '壊せる' },
-      { name: `${OBSTACLES.paperPileLarge.name}・${OBSTACLES.flyingDesk.name}・${OBSTACLES.rollingChair.name}`, text: '壊せない。避ける' },
-      { name: `${OBSTACLES.coffeePool.name}・${OBSTACLES.electricLaser.name}`, text: '触れるとダメージ。レーザーは点滅のあとに出る' },
+      { name: OBSTACLES.paperPileSmall.name, text: '壊せる。ぶつかるとダメージ', sprite: obstacle('paperPileSmall') },
+      { name: OBSTACLES.overtimeClock.name, text: '壊せる。近くにいると残業ゲージが増える', sprite: obstacle('overtimeClock') },
+      { name: OBSTACLES.paperPileLarge.name, text: '壊せない。避ける', sprite: obstacle('paperPileLarge') },
+      { name: OBSTACLES.flyingDesk.name, text: '横から飛んでくる。壊せない（「！」が予告）', sprite: obstacle('flyingDesk') },
+      { name: OBSTACLES.rollingChair.name, text: '横から転がってくる。壊せない', sprite: obstacle('rollingChair') },
+      { name: OBSTACLES.coffeePool.name, text: '乗るとすべって、思うように止まれない', sprite: obstacle('coffeePool') },
+      { name: OBSTACLES.electricLaser.name, text: '点滅のあとにビリビリ。隙間を通る', sprite: obstacle('electricLaser') },
       { name: '予告', text: '「！」＝横から何か来る　赤い帯＝ビーム　影＝何か落ちてくる' },
     ],
     background: `${B}building_sky`,
@@ -95,12 +111,12 @@ export const TUTORIAL: TutorialPage[] = [
     title: 'アイテム',
     lead: '通り過ぎるだけで拾える。',
     rows: [
-      { name: ITEMS.coin.name, text: 'キャラクターやスキンの解放に使う' },
-      { name: ITEMS.coffee.name, text: 'HP が 1 回復' },
-      { name: ITEMS.shieldCard.name, text: '1 回だけダメージを防ぐ' },
-      { name: ITEMS.powerPaper.name, text: 'しばらく書類が強くなる' },
-      { name: ITEMS.paidTicket.name, text: '特殊能力がすぐ使える' },
-      { name: ITEMS.permit.name, text: '残業ゲージが下がる' },
+      { name: ITEMS.coin.name, text: 'キャラクターやスキンの解放に使う', sprite: item('coin') },
+      { name: ITEMS.coffee.name, text: 'HP が 1 回復', sprite: item('coffee') },
+      { name: ITEMS.shieldCard.name, text: '1 回だけダメージを防ぐ', sprite: item('shieldCard') },
+      { name: ITEMS.powerPaper.name, text: 'しばらく書類が強くなる', sprite: item('powerPaper') },
+      { name: ITEMS.paidTicket.name, text: '特殊能力がすぐ使える', sprite: item('paidTicket') },
+      { name: ITEMS.permit.name, text: '残業ゲージが下がる', sprite: item('permit') },
     ],
     background: `${B}office_papers`,
     looming: `${C}Extra/hr_thumbs_up`,
@@ -114,7 +130,7 @@ export const TUTORIAL: TutorialPage[] = [
       { name: GOALS.helicopter.name, text: 'ヘリポートに 1 秒乗る' },
       { name: GOALS.timecard.name, text: '端末に触れて打刻する' },
       { name: GOALS.president.name, text: '巨大社長を倒す' },
-      { name: GOALS.window.name, text: 'パラシュートを拾って窓へ' },
+      { name: GOALS.window.name, text: 'パラシュートを拾って窓へ', sprite: item('parachute') },
       { name: '残業ゲージ', text: '100 になると「強制残業モード」で敵が増える' },
       { name: '分岐', text: '看板の下を通るとき、左右どちらにいるかでルートが決まる' },
     ],
