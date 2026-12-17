@@ -112,11 +112,17 @@ export class ReactionDirector {
       def,
       text: line.text,
       image,
-      duration: Math.max(0.2, def.duration * this.timing.durationScale),
+      duration: reactionDuration(def.duration, line.text, this.timing),
       age: 0,
     };
     return this.current;
   }
+}
+
+/** 演出の長さ：中央に出す時間か、セリフを読み終えられる時間の長いほう（上限あり）。 */
+export function reactionDuration(popTime: number, text: string, timing = REACTION_TIMING): number {
+  const read = timing.readBase + [...text].length * timing.readPerChar;
+  return Math.max(0.2, Math.min(timing.maxDuration, Math.max(popTime, read)) * timing.durationScale);
 }
 
 function pickLine(lines: readonly ReactionLine[], random: () => number): ReactionLine {

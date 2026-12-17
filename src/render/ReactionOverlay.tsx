@@ -1,11 +1,21 @@
-import { useEffect, useRef, useState } from 'react';
-import { Animated, Easing, Image, Platform, StyleSheet, Text, View } from 'react-native';
-import { REACTION_TIMING } from '../data/reactions';
-import { ART } from '../generated/artManifest';
-import type { ActiveReaction } from '../reaction/director';
+import { useEffect, useRef, useState } from "react";
+import {
+  Animated,
+  Easing,
+  Image,
+  Platform,
+  StyleSheet,
+  Text,
+  View,
+} from "react-native";
+import { REACTION_TIMING } from "../data/reactions";
+import { ART } from "../generated/artManifest";
+import type { ActiveReaction } from "../reaction/director";
 
 /**
  * リアクション演出の表示。画面中央に人物のリアル画像を大きく出し、セリフを重ねる。
+ * 中央に出すのは最初の一瞬（def.duration）だけで、そのあとは小さくなって画面の上の方に移り、
+ * セリフを読み終えられるまで残る（プレイの邪魔にならないように。暗くする幕も消える）。
  * - タッチは通す（pointerEvents="none"）ので、表示中も操作できる
  * - 画像が見つからない・読み込めないときは、画像なしでセリフだけ出す（止まらない）
  * - 顔が画面からはみ出さないよう、画面の幅・高さの両方から大きさを決める
@@ -19,13 +29,20 @@ interface Props {
   insetBottom: number;
 }
 
-const BURST = ART['Effects/Impact/impact_burst'];
+const BURST = ART["Effects/Impact/impact_burst"];
 
-export function ReactionOverlay({ reaction, width, height, insetTop, insetBottom }: Props) {
+export function ReactionOverlay({
+  reaction,
+  width,
+  height,
+  insetTop,
+  insetBottom,
+}: Props) {
   const pop = useRef(new Animated.Value(0)).current;
   const fade = useRef(new Animated.Value(0)).current;
   const flash = useRef(new Animated.Value(0)).current;
   const shake = useRef(new Animated.Value(0)).current;
+  const settle = useRef(new Animated.Value(0)).current;
   const [failed, setFailed] = useState<string | null>(null);
   const [shown, setShown] = useState<ActiveReaction | null>(null);
   const key = reaction?.key ?? 0;
@@ -34,22 +51,53 @@ export function ReactionOverlay({ reaction, width, height, insetTop, insetBottom
     if (!reaction) return;
     setShown(reaction);
     const ms = reaction.duration * 1000;
-    const out = Math.min(140, ms * 0.3);
+    const out = Math.min(180, ms * 0.3);
+    const popMs = Math.min(
+      ms - out,
+      reaction.def.duration * 1000 * REACTION_TIMING.durationScale,
+    );
     pop.setValue(0);
+    settle.setValue(0);
     fade.setValue(1);
     flash.setValue(1);
     shake.setValue(0);
     const anim = Animated.parallel([
-      Animated.timing(pop, { toValue: 1, duration: 140, easing: Easing.out(Easing.back(2.2)), useNativeDriver: true }),
-      Animated.timing(flash, { toValue: 0, duration: 120, useNativeDriver: true }),
+      Animated.timing(pop, {
+        toValue: 1,
+        duration: 140,
+        easing: Easing.out(Easing.back(2.2)),
+        useNativeDriver: true,
+      }),
+      Animated.timing(flash, {
+        toValue: 0,
+        duration: 120,
+        useNativeDriver: true,
+      }),
       Animated.sequence([
         ...[1, -1, 0.7, -0.6, 0.3, 0].map((v) =>
-          Animated.timing(shake, { toValue: v * reaction.def.shake, duration: 40, useNativeDriver: true }),
+          Animated.timing(shake, {
+            toValue: v * reaction.def.shake,
+            duration: 40,
+            useNativeDriver: true,
+          }),
         ),
       ]),
       Animated.sequence([
+        Animated.delay(Math.max(0, popMs)),
+        Animated.timing(settle, {
+          toValue: 1,
+          duration: 240,
+          easing: Easing.inOut(Easing.quad),
+          useNativeDriver: true,
+        }),
+      ]),
+      Animated.sequence([
         Animated.delay(Math.max(0, ms - out)),
-        Animated.timing(fade, { toValue: 0, duration: out, useNativeDriver: true }),
+        Animated.timing(fade, {
+          toValue: 0,
+          duration: out,
+          useNativeDriver: true,
+        }),
       ]),
     ]);
     anim.start(({ finished }) => {
@@ -60,9 +108,11 @@ export function ReactionOverlay({ reaction, width, height, insetTop, insetBottom
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key]);
 
-  if (!shown || width <= 0 || height <= 0) return Platform.OS === 'web' ? <Preload /> : null;
+  if (!shown || width <= 0 || height <= 0)
+    return Platform.OS === "web" ? <Preload /> : null;
   const def = shown.def;
-  const art = shown.image && failed !== shown.image ? ART[shown.image] : undefined;
+  const art =
+    shown.image && failed !== shown.image ? ART[shown.image] : undefined;
   const overlay = def.overlay ? ART[def.overlay] : undefined;
   const background = def.background ? ART[def.background] : undefined;
 
@@ -79,70 +129,148 @@ export function ReactionOverlay({ reaction, width, height, insetTop, insetBottom
   }
   const centerY = insetTop + usableH * 0.42;
   const burstSize = Math.max(imgW, imgH, 220) * 1.7;
+  // 上の方に移ったときの位置：HUD のすぐ下に画像の上端が来るように。画面の中心を基準に縮むので、そのずれも足す
+  const k = REACTION_TIMING.settleScale;
+  const cy0 = height / 2;
+  const settledY = art
+    ? insetTop + 8 + (imgH * k) / 2
+    : insetTop + 30;
+  const stageTy = settledY - cy0 - (centerY - cy0) * k;
+  const bubbleTop = art ? centerY + imgH / 2 - 6 : centerY - 30;
+  const bubbleSettled = art ? settledY + (imgH * k) / 2 - 4 : settledY;
+  const stageScale = settle.interpolate({
+    inputRange: [0, 1],
+    outputRange: [1, k],
+  });
+  const stageY = settle.interpolate({
+    inputRange: [0, 1],
+    outputRange: [0, stageTy],
+  });
+  const bubbleY = settle.interpolate({
+    inputRange: [0, 1],
+    outputRange: [0, bubbleSettled - bubbleTop],
+  });
+  const bubbleScale = settle.interpolate({
+    inputRange: [0, 1],
+    outputRange: [1, 0.82],
+  });
+  const backdrop = settle.interpolate({
+    inputRange: [0, 1],
+    outputRange: [1, 0],
+  });
   const scale = pop.interpolate({ inputRange: [0, 1], outputRange: [1.45, 1] });
-  const rotate = pop.interpolate({ inputRange: [0, 1], outputRange: [`${shown.key % 2 ? -8 : 8}deg`, `${shown.key % 2 ? -2 : 2}deg`] });
+  const rotate = pop.interpolate({
+    inputRange: [0, 1],
+    outputRange: [
+      `${shown.key % 2 ? -8 : 8}deg`,
+      `${shown.key % 2 ? -2 : 2}deg`,
+    ],
+  });
 
   return (
-    <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, { opacity: fade, transform: [{ translateX: shake }] }]} testID="reaction-overlay">
-      <View style={[StyleSheet.absoluteFill, styles.dim]} />
-      {background && (
-        <Image source={background.source} resizeMode="cover" style={[styles.background, { position: 'absolute', left: 0, top: 0, width, height }]} />
-      )}
-      {BURST && (
-        <Animated.Image
-          source={BURST.source}
-          style={{
-            position: 'absolute',
-            width: burstSize,
-            height: burstSize,
-            left: width / 2 - burstSize / 2,
-            top: centerY - burstSize / 2,
-            transform: [{ scale }],
-          }}
-        />
-      )}
-      {art && (
-        <Animated.View
-          style={{
-            position: 'absolute',
-            left: width / 2 - imgW / 2,
-            top: centerY - imgH / 2,
-            width: imgW,
-            height: imgH,
-            transform: [{ scale }, { rotate }],
-          }}
-        >
+    <Animated.View
+      pointerEvents="none"
+      style={[
+        StyleSheet.absoluteFill,
+        { opacity: fade, transform: [{ translateX: shake }] },
+      ]}
+      testID="reaction-overlay"
+    >
+      <Animated.View style={[StyleSheet.absoluteFill, { opacity: backdrop }]}>
+        <View style={[StyleSheet.absoluteFill, styles.dim]} />
+        {background && (
           <Image
-            testID="reaction-image"
-            source={art.source}
-            style={{ width: imgW, height: imgH }}
-            onError={() => setFailed(shown.image)}
+            source={background.source}
+            resizeMode="cover"
+            style={[
+              styles.background,
+              { position: "absolute", left: 0, top: 0, width, height },
+            ]}
           />
-          {overlay && (
+        )}
+      </Animated.View>
+      <Animated.View
+        style={[
+          StyleSheet.absoluteFill,
+          { transform: [{ translateY: stageY }, { scale: stageScale }] },
+        ]}
+      >
+        {BURST && (
+          <Animated.Image
+            source={BURST.source}
+            style={{
+              position: "absolute",
+              width: burstSize,
+              height: burstSize,
+              left: width / 2 - burstSize / 2,
+              top: centerY - burstSize / 2,
+              transform: [{ scale }],
+            }}
+          />
+        )}
+        {art && (
+          <Animated.View
+            style={{
+              position: "absolute",
+              left: width / 2 - imgW / 2,
+              top: centerY - imgH / 2,
+              width: imgW,
+              height: imgH,
+              transform: [{ scale }, { rotate }],
+            }}
+          >
             <Image
-              source={overlay.source}
-              style={{
-                position: 'absolute',
-                width: imgW * 0.62,
-                height: (imgW * 0.62 * overlay.h) / overlay.w,
-                right: -imgW * 0.18,
-                bottom: imgH * 0.05,
-                transform: [{ rotate: '-12deg' }],
-              }}
+              testID="reaction-image"
+              source={art.source}
+              style={{ width: imgW, height: imgH }}
+              onError={() => setFailed(shown.image)}
             />
-          )}
-        </Animated.View>
-      )}
-      {shown.text !== '' && (
-        <View style={[styles.bubbleRow, { top: art ? centerY + imgH / 2 - 6 : centerY - 30 }]}>
-          <Animated.View style={[styles.bubble, { maxWidth: width - 24, transform: [{ scale }] }]}>
-            <Text style={[styles.line, { fontSize: lineSize(shown.text, width) }]} numberOfLines={2} adjustsFontSizeToFit testID="reaction-line">
+            {overlay && (
+              <Image
+                source={overlay.source}
+                style={{
+                  position: "absolute",
+                  width: imgW * 0.62,
+                  height: (imgW * 0.62 * overlay.h) / overlay.w,
+                  right: -imgW * 0.18,
+                  bottom: imgH * 0.05,
+                  transform: [{ rotate: "-12deg" }],
+                }}
+              />
+            )}
+          </Animated.View>
+        )}
+      </Animated.View>
+      {shown.text !== "" && (
+        <Animated.View
+          style={[
+            styles.bubbleRow,
+            {
+              top: bubbleTop,
+              transform: [{ translateY: bubbleY }, { scale: bubbleScale }],
+            },
+          ]}
+        >
+          <Animated.View
+            style={[
+              styles.bubble,
+              { maxWidth: width - 24, transform: [{ scale }] },
+            ]}
+          >
+            <Text
+              style={[styles.line, { fontSize: lineSize(shown.text, width) }]}
+              numberOfLines={2}
+              adjustsFontSizeToFit
+              testID="reaction-line"
+            >
               {shown.text}
             </Text>
           </Animated.View>
-        </View>
+        </Animated.View>
       )}
-      <Animated.View style={[StyleSheet.absoluteFill, styles.flash, { opacity: flash }]} />
+      <Animated.View
+        style={[StyleSheet.absoluteFill, styles.flash, { opacity: flash }]}
+      />
     </Animated.View>
   );
 }
@@ -168,15 +296,23 @@ function lineSize(text: string, width: number): number {
 }
 
 const styles = StyleSheet.create({
-  preload: { position: 'absolute', left: 0, top: 0, width: 1, height: 1, opacity: 0, overflow: 'hidden' },
+  preload: {
+    position: "absolute",
+    left: 0,
+    top: 0,
+    width: 1,
+    height: 1,
+    opacity: 0,
+    overflow: "hidden",
+  },
   preloadImage: { width: 1, height: 1 },
-  dim: { backgroundColor: 'rgba(10,14,25,0.28)' },
+  dim: { backgroundColor: "rgba(10,14,25,0.28)" },
   background: { opacity: 0.55 },
-  flash: { backgroundColor: '#ffffff' },
-  bubbleRow: { position: 'absolute', left: 0, right: 0, alignItems: 'center' },
+  flash: { backgroundColor: "#ffffff" },
+  bubbleRow: { position: "absolute", left: 0, right: 0, alignItems: "center" },
   bubble: {
-    backgroundColor: '#ffffff',
-    borderColor: '#111827',
+    backgroundColor: "#ffffff",
+    borderColor: "#111827",
     borderWidth: 3,
     borderRadius: 14,
     paddingHorizontal: 14,
@@ -184,8 +320,8 @@ const styles = StyleSheet.create({
   },
   line: {
     fontSize: 22,
-    fontWeight: '900',
-    color: '#b91c1c',
-    textAlign: 'center',
+    fontWeight: "900",
+    color: "#b91c1c",
+    textAlign: "center",
   },
 });

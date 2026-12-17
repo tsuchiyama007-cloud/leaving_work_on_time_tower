@@ -39,7 +39,10 @@ export interface ReactionDef {
   /** 後ろに敷く背景画像。 */
   background?: string;
   lines: ReactionLine[];
-  /** 表示時間（秒）。0.3〜0.8 を目安に。 */
+  /**
+   * 画面中央に大きく出す時間（秒。0.3〜0.8 が目安）。そのあと小さくなって画面の上の方に移り、
+   * セリフを読み終えられるまで残る（全体の長さは REACTION_TIMING の読む速さから決まる）。
+   */
   duration: number;
   /** ゲームを止める時間（秒）。0 なら止めずに進める。 */
   pause: number;
@@ -60,8 +63,15 @@ export type ReactionCondition = 'oniOnScreen';
 export const REACTION_TIMING = {
   /** すべての表示時間に掛ける倍率（短くしたいときは 0.8 など）。 */
   durationScale: 1,
-  /** 演出が終わってから、次の演出（優先度 3 以外）を出せるまでの間隔（秒）。 */
-  globalGap: 1.6,
+  /** セリフを読むのにかかる時間：基本の秒数 ＋ 1文字あたりの秒数。 */
+  readBase: 0.8,
+  readPerChar: 0.075,
+  /** 1つの演出の長さの上限（秒）。 */
+  maxDuration: 2.6,
+  /** 中央に大きく出したあと、画面の上の方に移るときの大きさ（中央のときに対する割合）。 */
+  settleScale: 0.5,
+  /** 演出が終わってから、次の演出（優先度 1）を出せるまでの間隔（秒）。 */
+  globalGap: 1.0,
   /** 人物画像の高さ（画面の高さに対する割合の上限）。 */
   maxImageHeight: 0.46,
   /** 人物画像の幅（画面の幅に対する割合の上限）。 */

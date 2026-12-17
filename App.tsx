@@ -15,6 +15,7 @@ import { API_URL, APP_VERSION, ONLINE_ENABLED } from './src/online/config';
 import { enqueueRun, flushPending, type SendOutcome } from './src/online/sync';
 import { DEFAULT_SELECTION, RankingScreen, type RankingSelection } from './src/screens/RankingScreen';
 import { PrivacyScreen } from './src/screens/PrivacyScreen';
+import { StoryScreen } from './src/screens/StoryScreen';
 import { SettingsScreen } from './src/screens/SettingsScreen';
 import { deviceStorage } from './src/save/deviceStorage';
 import { selectedSkinId, type SaveData } from './src/save/saveData';
@@ -39,6 +40,7 @@ type Screen =
   | { name: 'characters' }
   | { name: 'collection' }
   | { name: 'settings' }
+  | { name: 'story' }
   | { name: 'privacy' }
   | { name: 'ranking'; selection: RankingSelection; back: Screen }
   | ({ name: 'game' } & Run)
@@ -265,8 +267,10 @@ export default function App() {
                   onCollection={() => setScreen({ name: 'collection' })}
                   onRanking={api ? () => openRanking(DEFAULT_SELECTION, { name: 'home' }) : null}
                   onSettings={() => setScreen({ name: 'settings' })}
+                  onStory={() => setScreen({ name: 'story' })}
                 />
               )}
+              {screen.name === 'story' && <StoryScreen soundOn={save.settings.sound} onDone={home} onPlay={() => startNormal(0)} />}
               {screen.name === 'settings' && (
                 <SettingsScreen
                   save={save}

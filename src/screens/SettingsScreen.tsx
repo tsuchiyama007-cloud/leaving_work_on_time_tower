@@ -90,6 +90,9 @@ export function SettingsScreen({ save, onChange, onPrivacy, onDeleteOnlineData, 
           </View>
         )}
         <Text style={styles.version}>バージョン {APP_VERSION}</Text>
+        <Text style={styles.credit} testID="credits">
+          あらすじ・チュートリアルの声：Open JTalk（名古屋工業大学）と HTS Voice「Mei」（© 2009-2013 Nagoya Institute of Technology、CC BY 3.0）で合成し、加工しています。
+        </Text>
       </ScrollView>
     </View>
   );
@@ -131,4 +134,5 @@ const styles = StyleSheet.create({
   dangerOn: { backgroundColor: '#dc2626' },
   dangerText: { color: '#7f1d1d', fontWeight: '900' },
   version: { color: '#94a3b8', textAlign: 'center', marginTop: 16, fontSize: 12 },
+  credit: { color: '#94a3b8', textAlign: 'center', marginTop: 6, fontSize: 10, lineHeight: 15 },
 });

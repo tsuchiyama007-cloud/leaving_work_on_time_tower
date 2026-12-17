@@ -23,10 +23,11 @@ interface Props {
   onCollection: () => void;
   onRanking: (() => void) | null;
   onSettings: () => void;
+  onStory: () => void;
 }
 
 /** ホーム画面（GAME_SPEC 16章）。ランキングは Phase 4。 */
-export function HomeScreen({ save, today, loadStatus, onPlay, onDaily, onCharacters, onCollection, onRanking, onSettings }: Props) {
+export function HomeScreen({ save, today, loadStatus, onPlay, onDaily, onCharacters, onCollection, onRanking, onSettings, onStory }: Props) {
   const insets = useSafeAreaInsets();
   // 小さい画面（iPhone SE など）では、タイトルとボタンを詰めて表示する
   const compact = useWindowDimensions().height < 700;
@@ -70,6 +71,9 @@ export function HomeScreen({ save, today, loadStatus, onPlay, onDaily, onCharact
             <Text style={styles.playerName}>{CHARACTERS[charId].name}</Text>
           </View>
         </Pressable>
+        <Pressable accessibilityRole="button" onPress={onStory} style={[styles.story, compact && styles.storyCompact]} testID="story-button">
+          <Text style={styles.storyText}>🎬 あらすじ＆チュートリアル</Text>
+        </Pressable>
       </ScrollView>
 
       <View style={[styles.buttons, compact && styles.buttonsCompact]}>
@@ -109,6 +113,18 @@ export function HomeScreen({ save, today, loadStatus, onPlay, onDaily, onCharact
 }
 
 const styles = StyleSheet.create({
+  story: {
+    marginTop: 14,
+    alignSelf: 'center',
+    backgroundColor: 'rgba(0,0,0,0.35)',
+    borderColor: '#fcd34d',
+    borderWidth: 2,
+    borderRadius: 20,
+    paddingHorizontal: 16,
+    paddingVertical: 8,
+  },
+  storyCompact: { marginTop: 8, paddingVertical: 6 },
+  storyText: { color: '#fcd34d', fontWeight: '900', fontSize: 14 },
   root: { flex: 1, backgroundColor: THEME.bg, paddingHorizontal: 20 },
   topBar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   rank: { flexDirection: 'row', alignItems: 'center', gap: 8 },

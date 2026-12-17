@@ -1,0 +1,87 @@
+{
+  "_comment": "scripts/make-story-audio.py が作るファイル。手で書き換えないでください。",
+  "storyDuration": 33.36,
+  "story": [
+    {
+      "id": "shout",
+      "text": "「定時だ！ 帰らせろ！！」",
+      "voice": "hero",
+      "start": 0.4,
+      "end": 2.41
+    },
+    {
+      "id": "company",
+      "text": "舞台は、どこかおかしな巨大企業「株式会社ブラック」。",
+      "voice": "narrator",
+      "start": 2.41,
+      "end": 6.97
+    },
+    {
+      "id": "hero",
+      "text": "主人公は、普通のサラリーマン。ある日、ついに決意する。",
+      "voice": "narrator",
+      "start": 6.97,
+      "end": 11.66
+    },
+    {
+      "id": "resolve",
+      "text": "「今日は絶対に、定時で帰る！」",
+      "voice": "hero",
+      "start": 11.66,
+      "end": 14.46
+    },
+    {
+      "id": "tower",
+      "text": "ところが出口は、遥か上空。会社全体が、謎の巨大タワーになっていた！",
+      "voice": "narrator",
+      "start": 14.46,
+      "end": 20.52
+    },
+    {
+      "id": "enemies",
+      "text": "上司、同僚、書類の山、謎の社内ルール、暴走するコピー機……",
+      "voice": "narrator",
+      "start": 20.52,
+      "end": 26.1
+    },
+    {
+      "id": "goal",
+      "text": "あらゆる妨害を突破し、最上階を目指せ。ゴールは――定時退社！",
+      "voice": "narrator",
+      "start": 26.1,
+      "end": 33.36
+    }
+  ],
+  "tutorial": [
+    {
+      "id": "move",
+      "text": "第一章、移動。人は、なぜ左右に動くのか。その答えを知る者は、まだいない。",
+      "duration": 9.25
+    },
+    {
+      "id": "attack",
+      "text": "第二章、書類投げ。書類とは、魂である。投げるたび、少しだけ心が軽くなる。",
+      "duration": 9.78
+    },
+    {
+      "id": "enemies",
+      "text": "第三章、敵。彼らもまた、誰かの部下なのだ。",
+      "duration": 6.95
+    },
+    {
+      "id": "obstacles",
+      "text": "第四章、障害物。机は語らない。ただ、そこにある。",
+      "duration": 7.89
+    },
+    {
+      "id": "items",
+      "text": "第五章、アイテム。拾え。考えるな。拾うのだ。",
+      "duration": 7.19
+    },
+    {
+      "id": "goal",
+      "text": "最終章、定時退社。十七時五十九分。伝説が、始まる。健闘を、祈る。",
+      "duration": 10.41
+    }
+  ]
+}
